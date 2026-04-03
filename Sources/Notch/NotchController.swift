@@ -65,6 +65,10 @@ final class NotchController {
         }
     }
 
+    func expandFromStatusItem() {
+        handleExpandAndFocus()
+    }
+
     private func installEventMonitors() {
         interactionMonitor = NotchInteractionMonitor(
             windowProvider: { [weak self] in

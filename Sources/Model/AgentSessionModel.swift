@@ -15,8 +15,9 @@ final class AgentSessionModel {
     var modelName = "Unknown Model"
     var lastActivityAt: Date?
 
-    private let client: LLMClient?
+    private var client: LLMClient?
     private let journal: SessionJournal?
+    private var systemPrompt: String
     private var conversationMessages: [ChatCompletionsMessageRequest] = []
 
     init(
@@ -25,6 +26,8 @@ final class AgentSessionModel {
     ) {
         self.client = client
         self.journal = journal
+        self.systemPrompt = SystemPromptProvider.load()
+        self.conversationMessages = [Self.makeSystemMessage(content: systemPrompt)]
 
         if let provider = Self.loadCurrentProvider() {
             providerName = provider.name
@@ -137,6 +140,29 @@ final class AgentSessionModel {
         focusRequestToken = UUID()
     }
 
+    func reloadConfiguration() {
+        if let provider = Self.loadCurrentProvider() {
+            providerName = provider.name
+            modelName = provider.modelID
+        } else {
+            providerName = "Not Configured"
+            modelName = "Unknown Model"
+        }
+
+        systemPrompt = SystemPromptProvider.load()
+        ensureSystemPromptAtConversationStart()
+
+        client = LLMClient.makeDefault(journal: journal)
+        if client == nil {
+            errorMessage = Self.clientInitializationError
+            return
+        }
+
+        if errorMessage == Self.clientInitializationError {
+            errorMessage = nil
+        }
+    }
+
     func sendPrompt() async {
         let cleanPrompt = trimmedPrompt
         guard cleanPrompt.isEmpty == false else { return }
@@ -211,9 +237,7 @@ final class AgentSessionModel {
         guard let journal else { return }
 
         let history = await journal.loadConversationMessages()
-        guard history.isEmpty == false else { return }
-
-        conversationMessages = history
+        conversationMessages = [Self.makeSystemMessage(content: systemPrompt)] + history.filter { $0.role != "system" }
 
         messages = history.compactMap { message in
             guard let role = ConversationMessageRole(rawValue: message.role) else {
@@ -236,5 +260,14 @@ final class AgentSessionModel {
         }
 
         return configuration.currentProvider
+    }
+
+    private func ensureSystemPromptAtConversationStart() {
+        conversationMessages.removeAll { $0.role == "system" }
+        conversationMessages.insert(Self.makeSystemMessage(content: systemPrompt), at: 0)
+    }
+
+    private static func makeSystemMessage(content: String) -> ChatCompletionsMessageRequest {
+        ChatCompletionsMessageRequest(role: "system", content: content)
     }
 }

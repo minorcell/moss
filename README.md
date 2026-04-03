@@ -1,64 +1,58 @@
-# moss for macOS
+# Moss for macOS
 
-一个常驻在 MacBook 刘海区域的极简 AI Agent。
+Moss is a notch-native AI assistant for macOS with a compact, always-available UI.
 
-用户可以通过 `点击刘海` 或 `长按 Fn` 唤起面板，输入问题后调用模型并展示回复。
+## Highlights
 
-## 产品特点
+- Dynamic Notch interaction (compact and expanded states)
+- Left-click status bar icon to open Moss quickly
+- Right-click status bar icon for `Settings…`
+- Configurable provider settings saved in `~/.moss/config.toml`
+- Session logs saved as JSONL in `~/.moss/sessions/<yyyy-mm-dd>.jsonl`
+- System prompt loaded from `prompt.md`
 
-- 刘海常驻显示，极简设计
-- 点击或 Fn 长按快速唤起
-- 支持主流大语言模型
-- 流畅的原生交互体验
-
-## 启动指南
-
-### 环境要求
+## Requirements
 
 - macOS 14+
-- Swift 5.9+
+- Swift 6.2+
 
-### 1）配置 API Key
+## Quick Start
+
+1. Export your API key environment variable (default provider uses `LINKINGAI_API_KEY`):
 
 ```bash
-export LINKINGAI_API_KEY="你的Key"
+export LINKINGAI_API_KEY="your-key"
 ```
 
-### 2）构建
+2. Build:
 
 ```bash
 swift build
 ```
 
-### 3）运行
+3. Run:
 
 ```bash
 swift run moss
 ```
 
-应用启动后会以 accessory 形式常驻在刘海区域。
+## Status Bar and Settings
 
-### 4）验证交互
+- A Moss icon is always visible in the macOS status bar.
+- Left click: open/focus the notch UI.
+- Right click: open context menu with:
+  - `Settings…`
+  - `Quit Moss`
 
-1. 在刘海区域看到 compact 条
-2. 点击 compact 条展开面板
-3. 输入问题并按 Enter 发送
-4. 按 `ESC` 或点击外部区域收起面板
-5. 长按 `Fn` 也可快速展开
+The settings window includes:
 
-## 默认配置
+- Provider configuration (provider id/name/base URL/env API key/model id)
+- Session file management (refresh, reveal in Finder, delete single file, delete all)
 
-- **接口地址**: `https://openai.qnlinking.com/v1`
-- **模型**: `gpt-5.4-mini`
-- **API Key**: 环境变量 `LINKINGAI_API_KEY`
+## Prompt Configuration
 
-## 常见问题
+Moss loads its system prompt from:
 
-**Q: 提示未检测到 API Key**
-A: 确保在运行前执行了 `export LINKINGAI_API_KEY=...`
+- `prompt.md` in the current working directory
 
-**Q: 长按 Fn 无反应**
-A: 不同键盘的 Fn 键行为可能不同，可先用点击展开验证
-
-**Q: 发送后报网关错误**
-A: 检查网络连接和 API Key 有效性
+If `prompt.md` is missing or empty, Moss falls back to a built-in default prompt.

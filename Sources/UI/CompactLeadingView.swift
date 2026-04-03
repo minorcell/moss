@@ -6,10 +6,15 @@ struct CompactLeadingView: View {
     let onExpand: () -> Void
 
     var body: some View {
-        Button("Open Memo", systemImage: model.isLoading ? "ellipsis" : "sparkles", action: onExpand)
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .accessibilityLabel("Open Memo")
+        Button(action: onExpand) {
+            HStack {
+                Image(systemName: model.isLoading ? "ellipsis" : "sparkles")
+                    .foregroundStyle(.white)
+                Spacer()
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel("Open Memo")
     }
 }

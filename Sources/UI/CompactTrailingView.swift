@@ -6,10 +6,12 @@ struct CompactTrailingView: View {
     let onExpand: () -> Void
 
     var body: some View {
-        Button("Open Memo", systemImage: model.isLoading ? "ellipsis" : "sparkles", action: onExpand)
+        Button("System Functions", systemImage: "controlcenter", action: onExpand)
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .accessibilityLabel("Open Memo")
+            .foregroundStyle(.white.opacity(0.6))
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: 24, height: 24)
+            .accessibilityLabel("System Functions")
     }
 }
