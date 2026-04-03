@@ -16,7 +16,7 @@
 ### 环境要求
 
 - macOS 14+
-- Swift 6.2+
+- Swift 5.9+
 
 ### 1）配置 API Key
 
