@@ -34,12 +34,24 @@ struct CompactTrailingView: View {
 
     @ViewBuilder
     private var statusIcon: some View {
+        if model.compactStatusOption == .battery, model.compactStatusIsCharging {
+            HStack(spacing: 2) {
+                Image(systemName: "bolt.fill")
+                batteryOrDefaultIcon
+            }
+            .symbolRenderingMode(.hierarchical)
+        } else {
+            batteryOrDefaultIcon
+                .symbolRenderingMode(.hierarchical)
+        }
+    }
+
+    @ViewBuilder
+    private var batteryOrDefaultIcon: some View {
         if let variableValue = model.compactStatusSymbolVariableValue {
             Image(systemName: model.compactStatusSymbolName, variableValue: variableValue)
-                .symbolRenderingMode(.hierarchical)
         } else {
             Image(systemName: model.compactStatusSymbolName)
-                .symbolRenderingMode(.hierarchical)
         }
     }
 }

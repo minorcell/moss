@@ -5,6 +5,7 @@ import IOKit.ps
 struct CompactSystemStatusSnapshot: Sendable {
     let symbolName: String
     let symbolVariableValue: Double?
+    let isCharging: Bool
     let valueText: String
     let accessibilityLabel: String
 }
@@ -33,6 +34,7 @@ enum CompactSystemStatusProvider {
         return CompactSystemStatusSnapshot(
             symbolName: "clock",
             symbolVariableValue: nil,
+            isCharging: false,
             valueText: time,
             accessibilityLabel: "Current time \(time)"
         )
@@ -43,6 +45,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "powerplug",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "AC",
                 accessibilityLabel: "Battery status unavailable"
             )
@@ -65,13 +68,13 @@ enum CompactSystemStatusProvider {
 
             let displayPercent = Swift.max(0, Swift.min(percent, 100))
             let display = "\(displayPercent)%"
-            let variableValue = Double(displayPercent) / 100
-            let symbolName = "battery.100percent"
+            let symbolName = batteryRangeSymbolName(for: displayPercent)
             let stateLabel = onAC ? "on power adapter" : "on battery"
             let chargeLabel = isCharging ? ", charging" : ""
             return CompactSystemStatusSnapshot(
                 symbolName: symbolName,
-                symbolVariableValue: variableValue,
+                symbolVariableValue: nil,
+                isCharging: isCharging,
                 valueText: display,
                 accessibilityLabel: "Battery \(display), \(stateLabel)\(chargeLabel)"
             )
@@ -80,6 +83,7 @@ enum CompactSystemStatusProvider {
         return CompactSystemStatusSnapshot(
             symbolName: "powerplug",
             symbolVariableValue: nil,
+            isCharging: false,
             valueText: "AC",
             accessibilityLabel: "Power adapter status"
         )
@@ -91,6 +95,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "network",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Network speed unavailable"
             )
@@ -101,6 +106,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "network",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Collecting network speed"
             )
@@ -113,6 +119,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "network",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Collecting network speed"
             )
@@ -136,6 +143,7 @@ enum CompactSystemStatusProvider {
         return CompactSystemStatusSnapshot(
             symbolName: "network",
             symbolVariableValue: nil,
+            isCharging: false,
             valueText: display,
             accessibilityLabel: "Network speed down \(inboundLabel), up \(outboundLabel)"
         )
@@ -149,6 +157,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "cpu",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "CPU load unavailable"
             )
@@ -163,6 +172,7 @@ enum CompactSystemStatusProvider {
         return CompactSystemStatusSnapshot(
             symbolName: "cpu",
             symbolVariableValue: nil,
+            isCharging: false,
             valueText: display,
             accessibilityLabel: "CPU load \(display)"
         )
@@ -182,6 +192,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -196,6 +207,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -209,6 +221,7 @@ enum CompactSystemStatusProvider {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
                 symbolVariableValue: nil,
+                isCharging: false,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -221,6 +234,7 @@ enum CompactSystemStatusProvider {
         return CompactSystemStatusSnapshot(
             symbolName: "memorychip",
             symbolVariableValue: nil,
+            isCharging: false,
             valueText: display,
             accessibilityLabel: "Memory usage \(display)"
         )
@@ -282,6 +296,19 @@ enum CompactSystemStatusProvider {
         }
 
         return "\(formatted)\(units[unitIndex])"
+    }
+
+    private static func batteryRangeSymbolName(for percent: Int) -> String {
+        switch percent {
+        case ...25:
+            return "battery.25"
+        case 26...50:
+            return "battery.50"
+        case 51...75:
+            return "battery.75"
+        default:
+            return "battery.100"
+        }
     }
 }
 

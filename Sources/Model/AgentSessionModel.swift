@@ -18,6 +18,7 @@ final class AgentSessionModel {
     var compactSideWidth: CGFloat = CompactNotchLayout.defaultSideWidth
     var compactStatusSymbolName = "clock"
     var compactStatusSymbolVariableValue: Double?
+    var compactStatusIsCharging = false
     var compactStatusValueText = "--"
     var compactStatusAccessibilityLabel = "System status"
     var compactShowLeadingLogo = true
@@ -296,6 +297,7 @@ final class AgentSessionModel {
         let snapshot = CompactSystemStatusProvider.snapshot(for: compactStatusOption, now: now)
         compactStatusSymbolName = snapshot.symbolName
         compactStatusSymbolVariableValue = snapshot.symbolVariableValue
+        compactStatusIsCharging = snapshot.isCharging
         compactStatusValueText = snapshot.valueText
         compactStatusAccessibilityLabel = snapshot.accessibilityLabel
     }
