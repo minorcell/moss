@@ -40,7 +40,7 @@ final class NotchController {
         return dynamicNotch
     }()
 
-    init(sessionModel: AgentSessionModel) {
+    init(sessionModel: AgentSessionModel = AgentSessionModel()) {
         self.sessionModel = sessionModel
     }
 
