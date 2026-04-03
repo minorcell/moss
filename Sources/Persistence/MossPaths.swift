@@ -5,11 +5,7 @@ enum MossPaths {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: ".moss")
     }
 
-    static var sessionsDirectory: URL {
-        rootDirectory.appending(path: "sessions")
-    }
-
-    static var configurationFile: URL {
-        rootDirectory.appending(path: "config.toml")
+    static var databaseFile: URL {
+        rootDirectory.appending(path: "storage.sqlite3")
     }
 }

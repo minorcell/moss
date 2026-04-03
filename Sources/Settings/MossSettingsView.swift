@@ -29,7 +29,7 @@ struct MossSettingsView: View {
         }
         .frame(minWidth: 760, minHeight: 540)
         .confirmationDialog(
-            "Delete all session files?",
+            "Delete all sessions?",
             isPresented: $isConfirmingDeleteAll,
             titleVisibility: .visible
         ) {
@@ -46,7 +46,7 @@ struct MossSettingsView: View {
                 Text("Moss Settings")
                     .font(.title2.bold())
                     .foregroundStyle(.white)
-                Text("Manage providers, choose current provider, and control session files.")
+                Text("Manage providers, choose current provider, and control session records.")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -120,9 +120,9 @@ struct MossSettingsView: View {
                     }
 
                     SettingField(title: "Name", text: $viewModel.providerName, placeholder: "OpenAI-Compatible")
-                    SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.example.com/v1")
-                    SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "OPENAI_API_KEY")
-                    SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "gpt-5.4-mini")
+                    SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.deepseek.com/v1")
+                    SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "DEEPSEEK_API_KEY")
+                    SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "deepseek-chat")
 
                     HStack(spacing: 10) {
                         Button(
@@ -233,7 +233,7 @@ struct MossSettingsView: View {
     private var sessionsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("Session Files")
+                Text("Sessions")
                     .font(.headline)
                     .foregroundStyle(.white)
                 Text("\(viewModel.sessionFiles.count)")
@@ -254,9 +254,9 @@ struct MossSettingsView: View {
 
             if viewModel.sessionFiles.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("No session files yet.")
+                    Text("No session records yet.")
                         .foregroundStyle(.white.opacity(0.76))
-                    Text("Logs path: ~/.moss/sessions/<yyyy-mm-dd>.jsonl")
+                    Text("SQLite path: ~/.moss/storage.sqlite3")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.6))
                 }

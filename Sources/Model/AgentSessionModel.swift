@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class AgentSessionModel {
-    private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/config.toml and the environment variable declared in env_api_key."
+    private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/storage.sqlite3 and the environment variable declared in env_api_key."
 
     var prompt = ""
     var messages: [ConversationMessage] = []
@@ -258,7 +258,7 @@ final class AgentSessionModel {
     }
 
     private static func loadConfiguration(
-        configurationStore: TOMLConfigurationStore = .init()
+        configurationStore: SQLiteConfigurationStore = .init()
     ) -> MossConfiguration? {
         guard let configuration = try? configurationStore.loadOrCreate() else {
             return nil

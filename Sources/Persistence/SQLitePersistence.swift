@@ -1,0 +1,216 @@
+import Foundation
+import SQLite3
+
+private let sqliteTransientDestructor = unsafeBitCast(
+    -1,
+    to: sqlite3_destructor_type.self
+)
+
+enum SQLitePersistenceError: LocalizedError {
+    case openDatabase(String)
+    case execute(String)
+    case prepare(String)
+    case step(String)
+    case bind(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .openDatabase(let message):
+            return "SQLite open error: \(message)"
+        case .execute(let message):
+            return "SQLite execution error: \(message)"
+        case .prepare(let message):
+            return "SQLite prepare error: \(message)"
+        case .step(let message):
+            return "SQLite step error: \(message)"
+        case .bind(let message):
+            return "SQLite bind error: \(message)"
+        }
+    }
+}
+
+enum SQLitePersistence {
+    static func withDatabase<T>(_ operation: (OpaquePointer) throws -> T) throws -> T {
+        try FileManager.default.createDirectory(
+            at: MossPaths.rootDirectory,
+            withIntermediateDirectories: true
+        )
+
+        var database: OpaquePointer?
+        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+
+        guard sqlite3_open_v2(MossPaths.databaseFile.path(), &database, flags, nil) == SQLITE_OK,
+              let database else {
+            let message = databaseErrorMessage(database)
+            if let database {
+                sqlite3_close(database)
+            }
+            throw SQLitePersistenceError.openDatabase(message)
+        }
+
+        defer {
+            sqlite3_close(database)
+        }
+
+        try execute(db: database, sql: "PRAGMA journal_mode = WAL;")
+        try execute(db: database, sql: "PRAGMA foreign_keys = ON;")
+        try ensureSchema(db: database)
+        return try operation(database)
+    }
+
+    static func ensureReady() throws {
+        _ = try withDatabase { _ in
+            true
+        }
+    }
+
+    static func execute(db: OpaquePointer, sql: String) throws {
+        var errorPointer: UnsafeMutablePointer<CChar>?
+        defer {
+            if let errorPointer {
+                sqlite3_free(errorPointer)
+            }
+        }
+
+        guard sqlite3_exec(db, sql, nil, nil, &errorPointer) == SQLITE_OK else {
+            if let errorPointer {
+                let message = String(cString: errorPointer)
+                throw SQLitePersistenceError.execute(message)
+            }
+            throw SQLitePersistenceError.execute(databaseErrorMessage(db))
+        }
+    }
+
+    static func beginTransaction(db: OpaquePointer) throws {
+        try execute(db: db, sql: "BEGIN IMMEDIATE TRANSACTION;")
+    }
+
+    static func commitTransaction(db: OpaquePointer) throws {
+        try execute(db: db, sql: "COMMIT;")
+    }
+
+    static func rollbackTransaction(db: OpaquePointer) {
+        try? execute(db: db, sql: "ROLLBACK;")
+    }
+
+    static func prepare(db: OpaquePointer, sql: String) throws -> OpaquePointer {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
+              let statement else {
+            throw SQLitePersistenceError.prepare(databaseErrorMessage(db))
+        }
+        return statement
+    }
+
+    static func stepDone(statement: OpaquePointer, db: OpaquePointer) throws {
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw SQLitePersistenceError.step(databaseErrorMessage(db))
+        }
+    }
+
+    static func bindText(_ value: String, at index: Int32, to statement: OpaquePointer, db: OpaquePointer) throws {
+        guard sqlite3_bind_text(statement, index, value, -1, sqliteTransientDestructor) == SQLITE_OK else {
+            throw SQLitePersistenceError.bind(databaseErrorMessage(db))
+        }
+    }
+
+    static func bindOptionalText(_ value: String?, at index: Int32, to statement: OpaquePointer, db: OpaquePointer) throws {
+        if let value {
+            try bindText(value, at: index, to: statement, db: db)
+        } else {
+            guard sqlite3_bind_null(statement, index) == SQLITE_OK else {
+                throw SQLitePersistenceError.bind(databaseErrorMessage(db))
+            }
+        }
+    }
+
+    static func bindInt(_ value: Int, at index: Int32, to statement: OpaquePointer, db: OpaquePointer) throws {
+        guard sqlite3_bind_int64(statement, index, sqlite3_int64(value)) == SQLITE_OK else {
+            throw SQLitePersistenceError.bind(databaseErrorMessage(db))
+        }
+    }
+
+    static func bindOptionalInt(_ value: Int?, at index: Int32, to statement: OpaquePointer, db: OpaquePointer) throws {
+        if let value {
+            try bindInt(value, at: index, to: statement, db: db)
+        } else {
+            guard sqlite3_bind_null(statement, index) == SQLITE_OK else {
+                throw SQLitePersistenceError.bind(databaseErrorMessage(db))
+            }
+        }
+    }
+
+    static func bindDouble(_ value: Double, at index: Int32, to statement: OpaquePointer, db: OpaquePointer) throws {
+        guard sqlite3_bind_double(statement, index, value) == SQLITE_OK else {
+            throw SQLitePersistenceError.bind(databaseErrorMessage(db))
+        }
+    }
+
+    static func optionalText(from statement: OpaquePointer, at index: Int32) -> String? {
+        guard let pointer = sqlite3_column_text(statement, index) else {
+            return nil
+        }
+        return String(cString: pointer)
+    }
+
+    static func requiredText(from statement: OpaquePointer, at index: Int32) -> String {
+        optionalText(from: statement, at: index) ?? ""
+    }
+
+    static func databaseErrorMessage(_ db: OpaquePointer?) -> String {
+        guard let db, let errorPointer = sqlite3_errmsg(db) else {
+            return "Unknown SQLite error"
+        }
+        return String(cString: errorPointer)
+    }
+
+    private static func ensureSchema(db: OpaquePointer) throws {
+        let statements = [
+            """
+            CREATE TABLE IF NOT EXISTS configuration (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                current_provider_id TEXT NOT NULL,
+                compact_status TEXT NOT NULL,
+                compact_side_width REAL NOT NULL,
+                compact_show_leading_logo INTEGER NOT NULL,
+                compact_show_status_icon INTEGER NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS providers (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                base_url TEXT NOT NULL,
+                env_api_key TEXT NOT NULL,
+                model_id TEXT NOT NULL
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS session_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                day_key TEXT NOT NULL,
+                event TEXT NOT NULL,
+                role TEXT,
+                content TEXT,
+                provider_id TEXT,
+                provider_name TEXT,
+                model_id TEXT,
+                request_path TEXT,
+                request_body TEXT,
+                response_status INTEGER,
+                response_body TEXT,
+                latency_ms INTEGER,
+                error_message TEXT
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_session_events_day_key ON session_events(day_key);",
+            "CREATE INDEX IF NOT EXISTS idx_session_events_event ON session_events(event);"
+        ]
+
+        for statement in statements {
+            try execute(db: db, sql: statement)
+        }
+    }
+}

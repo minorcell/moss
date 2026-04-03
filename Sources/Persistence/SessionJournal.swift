@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 struct SessionLogRecord: Codable, Sendable {
     let timestamp: String
@@ -16,35 +17,119 @@ struct SessionLogRecord: Codable, Sendable {
     let error: String?
 }
 
+struct SessionDaySummary: Identifiable, Hashable, Sendable {
+    let dayKey: String
+    let eventCount: Int
+    let lastEventAt: Date?
+
+    var id: String {
+        dayKey
+    }
+}
+
 actor SessionJournal {
     static let shared = SessionJournal()
 
-    private let fileManager = FileManager.default
+    func ensureStorageReady() throws {
+        try SQLitePersistence.ensureReady()
+    }
 
     func loadConversationMessages() -> [ChatCompletionsMessageRequest] {
         do {
-            let sessionFile = try sessionFileURL(for: Date.now)
-            guard fileManager.fileExists(atPath: sessionFile.path()) else { return [] }
+            return try SQLitePersistence.withDatabase { db in
+                let sql = """
+                SELECT role, content
+                FROM session_events
+                WHERE day_key = ?
+                  AND event = 'conversation.message'
+                ORDER BY id ASC;
+                """
 
-            let content = try String(contentsOf: sessionFile, encoding: .utf8)
-            var messages: [ChatCompletionsMessageRequest] = []
+                let statement = try SQLitePersistence.prepare(db: db, sql: sql)
+                defer { sqlite3_finalize(statement) }
 
-            for line in content.split(whereSeparator: \.isNewline) {
-                guard let data = String(line).data(using: .utf8) else { continue }
-                guard let record = try? JSONDecoder().decode(SessionLogRecord.self, from: data) else { continue }
-                guard record.event == "conversation.message",
-                      let role = record.role,
-                      let content = record.content,
-                      content.trimmedNonEmpty != nil else {
-                    continue
+                try SQLitePersistence.bindText(Self.dayKey(for: .now), at: 1, to: statement, db: db)
+
+                var messages: [ChatCompletionsMessageRequest] = []
+
+                while true {
+                    let stepResult = sqlite3_step(statement)
+                    if stepResult == SQLITE_DONE {
+                        break
+                    }
+
+                    guard stepResult == SQLITE_ROW else {
+                        throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
+                    }
+
+                    let role = SQLitePersistence.requiredText(from: statement, at: 0)
+                    let content = SQLitePersistence.requiredText(from: statement, at: 1)
+                    guard content.trimmedNonEmpty != nil else { continue }
+                    messages.append(ChatCompletionsMessageRequest(role: role, content: content))
                 }
 
-                messages.append(ChatCompletionsMessageRequest(role: role, content: content))
+                return messages
             }
-
-            return messages
         } catch {
             return []
+        }
+    }
+
+    func loadSessionDaySummaries() throws -> [SessionDaySummary] {
+        try SQLitePersistence.withDatabase { db in
+            let sql = """
+            SELECT day_key, COUNT(*), MAX(timestamp)
+            FROM session_events
+            GROUP BY day_key
+            ORDER BY day_key DESC;
+            """
+            let statement = try SQLitePersistence.prepare(db: db, sql: sql)
+            defer { sqlite3_finalize(statement) }
+
+            var summaries: [SessionDaySummary] = []
+
+            while true {
+                let stepResult = sqlite3_step(statement)
+                if stepResult == SQLITE_DONE {
+                    break
+                }
+
+                guard stepResult == SQLITE_ROW else {
+                    throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
+                }
+
+                let dayKey = SQLitePersistence.requiredText(from: statement, at: 0)
+                let eventCount = Int(sqlite3_column_int64(statement, 1))
+                let lastTimestamp = SQLitePersistence.optionalText(from: statement, at: 2)
+                let lastEventAt = Self.date(from: lastTimestamp)
+
+                summaries.append(
+                    SessionDaySummary(
+                        dayKey: dayKey,
+                        eventCount: eventCount,
+                        lastEventAt: lastEventAt
+                    )
+                )
+            }
+
+            return summaries
+        }
+    }
+
+    func deleteSessionDay(_ dayKey: String) throws {
+        try SQLitePersistence.withDatabase { db in
+            let sql = "DELETE FROM session_events WHERE day_key = ?;"
+            let statement = try SQLitePersistence.prepare(db: db, sql: sql)
+            defer { sqlite3_finalize(statement) }
+
+            try SQLitePersistence.bindText(dayKey, at: 1, to: statement, db: db)
+            try SQLitePersistence.stepDone(statement: statement, db: db)
+        }
+    }
+
+    func deleteAllSessions() throws {
+        try SQLitePersistence.withDatabase { db in
+            try SQLitePersistence.execute(db: db, sql: "DELETE FROM session_events;")
         }
     }
 
@@ -168,36 +253,60 @@ actor SessionJournal {
         )
 
         do {
-            let url = try sessionFileURL(for: Date.now)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let data = try encoder.encode(record)
+            try SQLitePersistence.withDatabase { db in
+                let sql = """
+                INSERT INTO session_events (
+                    timestamp,
+                    day_key,
+                    event,
+                    role,
+                    content,
+                    provider_id,
+                    provider_name,
+                    model_id,
+                    request_path,
+                    request_body,
+                    response_status,
+                    response_body,
+                    latency_ms,
+                    error_message
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """
 
-            try ensureSessionFileExists(at: url)
+                let statement = try SQLitePersistence.prepare(db: db, sql: sql)
+                defer { sqlite3_finalize(statement) }
 
-            let fileHandle = try FileHandle(forWritingTo: url)
-            defer { try? fileHandle.close() }
-            try fileHandle.seekToEnd()
-            try fileHandle.write(contentsOf: data)
-            try fileHandle.write(contentsOf: Data("\n".utf8))
+                try SQLitePersistence.bindText(record.timestamp, at: 1, to: statement, db: db)
+                try SQLitePersistence.bindText(Self.dayKey(for: .now), at: 2, to: statement, db: db)
+                try SQLitePersistence.bindText(record.event, at: 3, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.role, at: 4, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.content, at: 5, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.providerID, at: 6, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.providerName, at: 7, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.modelID, at: 8, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.requestPath, at: 9, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.requestBody, at: 10, to: statement, db: db)
+                try SQLitePersistence.bindOptionalInt(record.responseStatus, at: 11, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.responseBody, at: 12, to: statement, db: db)
+                try SQLitePersistence.bindOptionalInt(record.latencyMS, at: 13, to: statement, db: db)
+                try SQLitePersistence.bindOptionalText(record.error, at: 14, to: statement, db: db)
+                try SQLitePersistence.stepDone(statement: statement, db: db)
+            }
         } catch {
             // Logging must never crash the app.
         }
     }
 
-    private func sessionFileURL(for date: Date) throws -> URL {
-        try fileManager.createDirectory(
-            at: MossPaths.sessionsDirectory,
-            withIntermediateDirectories: true
-        )
-
-        let dateKey = date.formatted(.iso8601.year().month().day())
-        return MossPaths.sessionsDirectory.appending(path: "\(dateKey).jsonl")
+    private static func dayKey(for date: Date) -> String {
+        date.formatted(.iso8601.year().month().day())
     }
 
-    private func ensureSessionFileExists(at url: URL) throws {
-        if fileManager.fileExists(atPath: url.path()) == false {
-            fileManager.createFile(atPath: url.path(), contents: nil)
+    private static func date(from timestamp: String?) -> Date? {
+        guard let timestamp else {
+            return nil
         }
+
+        return try? Date(timestamp, strategy: .iso8601)
     }
 }

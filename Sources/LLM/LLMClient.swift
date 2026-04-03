@@ -17,7 +17,7 @@ actor LLMClient {
 
     static func makeDefault(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        configurationStore: TOMLConfigurationStore = .init(),
+        configurationStore: SQLiteConfigurationStore = .init(),
         journal: SessionJournal? = SessionJournal.shared
     ) -> LLMClient? {
         guard let configuration = LLMConfiguration.load(

@@ -16,14 +16,16 @@ struct EditableProvider: Identifiable, Hashable {
 }
 
 struct SessionFileRecord: Identifiable, Hashable {
-    let url: URL
-    let fileName: String
-    let byteCount: Int64
+    let dayKey: String
+    let eventCount: Int
     let modifiedAt: Date?
-    let lineCount: Int
 
     var id: String {
-        url.path()
+        dayKey
+    }
+
+    var fileName: String {
+        dayKey
     }
 
     var modifiedLabel: String {
@@ -35,8 +37,7 @@ struct SessionFileRecord: Identifiable, Hashable {
     }
 
     var detailsLabel: String {
-        let byteCountFormatter = ByteCountFormatStyle(style: .file)
-        return "\(lineCount) events · \(byteCountFormatter.format(byteCount))"
+        "\(eventCount) events"
     }
 }
 
@@ -100,15 +101,17 @@ final class MossSettingsViewModel {
     var operationHint = "No recent changes."
     var sessionFiles: [SessionFileRecord] = []
 
-    private let configurationStore: TOMLConfigurationStore
-    private let fileManager = FileManager.default
+    private let configurationStore: SQLiteConfigurationStore
+    private let sessionJournal: SessionJournal
     private let onConfigurationSaved: () -> Void
 
     init(
-        configurationStore: TOMLConfigurationStore = .init(),
+        configurationStore: SQLiteConfigurationStore = .init(),
+        sessionJournal: SessionJournal = .shared,
         onConfigurationSaved: @escaping () -> Void = {}
     ) {
         self.configurationStore = configurationStore
+        self.sessionJournal = sessionJournal
         self.onConfigurationSaved = onConfigurationSaved
         reloadAll()
     }
@@ -138,9 +141,9 @@ final class MossSettingsViewModel {
 
     func reloadAll() {
         loadConfiguration()
-        reloadSessions()
         operationStatus = .idle
         operationHint = "Settings loaded."
+        reloadSessions()
     }
 
     func selectProvider(_ providerID: String) {
@@ -159,9 +162,9 @@ final class MossSettingsViewModel {
         let provider = EditableProvider(
             id: providerID,
             name: seedName,
-            baseURL: "https://api.example.com/v1",
-            envAPIKey: "OPENAI_API_KEY",
-            modelID: "gpt-5.4-mini"
+            baseURL: "https://api.deepseek.com/v1",
+            envAPIKey: "DEEPSEEK_API_KEY",
+            modelID: "deepseek-chat"
         )
 
         providers.append(provider)
@@ -272,65 +275,70 @@ final class MossSettingsViewModel {
     }
 
     func reloadSessions() {
-        do {
-            try fileManager.createDirectory(
-                at: MossPaths.sessionsDirectory,
-                withIntermediateDirectories: true
-            )
-            let urls = try fileManager.contentsOfDirectory(
-                at: MossPaths.sessionsDirectory,
-                includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey],
-                options: [.skipsHiddenFiles]
-            )
+        Task { @MainActor [weak self] in
+            guard let self else { return }
 
-            sessionFiles = urls
-                .filter { $0.pathExtension.lowercased() == "jsonl" }
-                .compactMap(makeSessionFileRecord(url:))
-                .sorted(by: { $0.fileName > $1.fileName })
+            do {
+                let summaries = try await sessionJournal.loadSessionDaySummaries()
+                sessionFiles = summaries.map { summary in
+                    SessionFileRecord(
+                        dayKey: summary.dayKey,
+                        eventCount: summary.eventCount,
+                        modifiedAt: summary.lastEventAt
+                    )
+                }
 
-            operationStatus = .success
-            operationHint = "Session files refreshed."
-        } catch {
-            sessionFiles = []
-            setError("Failed to load session files.")
+                operationStatus = .success
+                operationHint = "Sessions refreshed."
+            } catch {
+                sessionFiles = []
+                setError("Failed to load sessions.")
+            }
         }
     }
 
     func deleteSession(_ record: SessionFileRecord) {
-        do {
-            try fileManager.removeItem(at: record.url)
-            operationStatus = .success
-            operationHint = "Session deleted."
-            reloadSessions()
-        } catch {
-            setError("Failed to delete session file.")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            do {
+                try await sessionJournal.deleteSessionDay(record.dayKey)
+                operationStatus = .success
+                operationHint = "Session deleted."
+                reloadSessions()
+            } catch {
+                setError("Failed to delete session.")
+            }
         }
     }
 
     func deleteAllSessions() {
-        do {
-            for record in sessionFiles {
-                try fileManager.removeItem(at: record.url)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            do {
+                try await sessionJournal.deleteAllSessions()
+                operationStatus = .success
+                operationHint = "All sessions deleted."
+                reloadSessions()
+            } catch {
+                setError("Failed to delete all sessions.")
             }
-            operationStatus = .success
-            operationHint = "All sessions deleted."
-            reloadSessions()
-        } catch {
-            setError("Failed to delete all sessions.")
         }
     }
 
     func revealSessionsInFinder() {
-        do {
-            try fileManager.createDirectory(
-                at: MossPaths.sessionsDirectory,
-                withIntermediateDirectories: true
-            )
-            NSWorkspace.shared.activateFileViewerSelecting([MossPaths.sessionsDirectory])
-            operationStatus = .success
-            operationHint = "Sessions folder revealed in Finder."
-        } catch {
-            setError("Failed to reveal sessions folder.")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            do {
+                try await sessionJournal.ensureStorageReady()
+                NSWorkspace.shared.activateFileViewerSelecting([MossPaths.databaseFile])
+                operationStatus = .success
+                operationHint = "Storage database revealed in Finder."
+            } catch {
+                setError("Failed to reveal storage database.")
+            }
         }
     }
 
@@ -426,31 +434,5 @@ final class MossSettingsViewModel {
     private func setError(_ hint: String) {
         operationStatus = .error
         operationHint = hint
-    }
-
-    private func makeSessionFileRecord(url: URL) -> SessionFileRecord? {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
-        guard values?.isRegularFile == true else { return nil }
-
-        let fileName = url.lastPathComponent
-        let byteCount = Int64(values?.fileSize ?? 0)
-        let modifiedAt = values?.contentModificationDate
-        let lineCount = loadLineCount(url: url)
-
-        return SessionFileRecord(
-            url: url,
-            fileName: fileName,
-            byteCount: byteCount,
-            modifiedAt: modifiedAt,
-            lineCount: lineCount
-        )
-    }
-
-    private func loadLineCount(url: URL) -> Int {
-        guard let content = try? String(contentsOf: url, encoding: .utf8) else {
-            return 0
-        }
-
-        return content.split(whereSeparator: \.isNewline).count
     }
 }

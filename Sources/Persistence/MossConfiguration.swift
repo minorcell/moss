@@ -22,11 +22,11 @@ struct MossConfiguration: Sendable {
 
     static var `default`: MossConfiguration {
         let provider = ProviderConfiguration(
-            id: "linkingai",
-            name: "LinkingAI",
-            baseURL: "https://openai.qnlinking.com/v1",
-            envAPIKey: "LINKINGAI_API_KEY",
-            modelID: "gpt-5.4-mini"
+            id: "deepseek",
+            name: "DeepSeek",
+            baseURL: "https://api.deepseek.com/v1",
+            envAPIKey: "DEEPSEEK_API_KEY",
+            modelID: "deepseek-chat"
         )
 
         return MossConfiguration(

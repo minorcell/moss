@@ -12,8 +12,8 @@ Moss is an intelligent AI assistant that resides permanently in the macOS Dynami
 - Multiple provider profiles with one selectable `current_provider`
 - Real-time system status display (Clock, Battery, CPU, Memory)
 - Appearance controls for compact notch (side width slider, show/hide left logo, show/hide status icon)
-- Configurable provider settings saved in `~/.moss/config.toml`
-- Session logs saved as JSONL in `~/.moss/sessions/<yyyy-mm-dd>.jsonl`
+- Configurable provider settings stored in SQLite (`~/.moss/storage.sqlite3`)
+- Session logs stored in SQLite (`~/.moss/storage.sqlite3`)
 - Customizable system prompt loaded from `prompt.md`
 
 ## Requirements
@@ -23,10 +23,10 @@ Moss is an intelligent AI assistant that resides permanently in the macOS Dynami
 
 ## Quick Start
 
-1. Export your API key environment variable (default provider uses `LINKINGAI_API_KEY`):
+1. Export your API key environment variable (default provider uses `DEEPSEEK_API_KEY`):
 
 ```bash
-export LINKINGAI_API_KEY="your-key"
+export DEEPSEEK_API_KEY="your-key"
 ```
 
 2. Build:
@@ -65,24 +65,24 @@ The settings window includes:
 
 - Provider management (multiple providers, current provider selection, name/base URL/env API key/model id)
 - Appearance section (compact width slider, compact right status selector, minimal icon toggles)
-- Session file management (refresh, reveal in Finder, delete single file, delete all)
+- Session management (refresh, reveal SQLite database in Finder, delete single day, delete all)
 
-## Config File
+## SQLite Storage
 
-`~/.moss/config.toml` supports multiple providers and one compact status selector:
+Moss persists both configuration and session records in one SQLite database:
 
-```toml
-current_provider = "linkingai"
-compact_status = "clock" # clock | battery | network_speed | cpu_load | memory
-compact_side_width = 74
-compact_show_leading_logo = true
-compact_show_status_icon = false
+`~/.moss/storage.sqlite3`
 
-[providers.linkingai]
-name = "LinkingAI"
-base_url = "https://openai.qnlinking.com/v1"
-env_api_key = "LINKINGAI_API_KEY"
-model_id = "gpt-5.4-mini"
+Main tables:
+
+- `configuration` - single active app configuration row
+- `providers` - provider profiles
+- `session_events` - conversation and LLM request/response logs
+
+Inspect with:
+
+```bash
+sqlite3 ~/.moss/storage.sqlite3 ".tables"
 ```
 
 ## System Prompt Configuration

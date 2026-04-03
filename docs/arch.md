@@ -14,7 +14,7 @@ moss 是一个常驻在 MacBook 刘海区域的极简 AI Agent 应用。该应�
 - **并发**: Swift Concurrency (async/await, Actor)
 - **状态管理**: @Observable (Swift 5.9+)
 - **网络**: URLSession
-- **配置**: TOML
+- **配置与会话存储**: SQLite
 
 ## 项目目录结构
 
@@ -53,8 +53,10 @@ moss/
 │   └── Persistence/                # 持久化与配置
 │       ├── MossConfiguration.swift # 应用配置结构
 │       ├── MossPaths.swift         # 文件路径管理
+│       ├── SQLitePersistence.swift # SQLite 底层与 schema
+│       ├── SQLiteConfigurationStore.swift # SQLite 配置存储
 │       ├── SessionJournal.swift    # 会话日志记录
-│       └── TOMLConfigurationStore.swift # TOML 配置存储
+│       └── ...
 ├── Tests/                          # 测试目录
 │   └── mossTests/           # 单元测试
 │       ├── ChatCompletionsResponseTests.swift
@@ -105,7 +107,7 @@ graph TB
     G --> N[ChatCompletions API]
     G --> O[Responses API]
 
-    H --> P[TOMLConfigurationStore]
+    H --> P[SQLite 存储]
 ```
 
 ### 3. 状态管理架构
@@ -220,7 +222,7 @@ func streamReply(
 
 - 默认配置: `https://openai.qnlinking.com/v1`
 - 环境变量: `LINKINGAI_API_KEY`
-- TOML 配置文件: `~/.moss/config.toml`
+- SQLite 数据库文件: `~/.moss/storage.sqlite3`
 
 ### 3. 错误处理
 

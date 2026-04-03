@@ -86,7 +86,7 @@
    - `PorcupineWakeWordEngine`（P0 实现）
    - 为后续替换 Apple 自训练模型保留接口
 4. `VoiceWakeConfiguration`
-   - 持久化到 `~/.moss/config.toml`
+   - 持久化到 `~/.moss/storage.sqlite3`
    - 由 `MossSettingsViewModel` 读写
 
 ### 5.2 与现有流程接入

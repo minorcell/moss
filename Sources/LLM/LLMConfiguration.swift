@@ -10,7 +10,7 @@ struct LLMConfiguration: Sendable {
 
     static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        configurationStore: TOMLConfigurationStore = .init()
+        configurationStore: SQLiteConfigurationStore = .init()
     ) -> LLMConfiguration? {
         guard let configuration = try? configurationStore.loadOrCreate(),
               let provider = configuration.currentProvider,
