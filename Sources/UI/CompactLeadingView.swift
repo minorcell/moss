@@ -1,0 +1,15 @@
+import Observation
+import SwiftUI
+
+struct CompactLeadingView: View {
+    @Bindable var model: AgentSessionModel
+    let onExpand: () -> Void
+
+    var body: some View {
+        Button("Open Memo", systemImage: model.isLoading ? "ellipsis" : "sparkles", action: onExpand)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .accessibilityLabel("Open Memo")
+    }
+}
