@@ -73,6 +73,9 @@ final class NotchController {
             isExpandedProvider: { [weak self] in
                 self?.presentationState == .expanded
             },
+            shouldPreventAutoCollapse: { [weak self] in
+                self?.sessionModel.isLoading == true
+            },
             onCollapseRequest: { [weak self] in
                 self?.handleCollapse()
             },
@@ -106,6 +109,7 @@ final class NotchController {
     private func handleSend() {
         Task {
             await sessionModel.sendPrompt()
+            interactionMonitor?.evaluateAutoCollapse()
         }
     }
 

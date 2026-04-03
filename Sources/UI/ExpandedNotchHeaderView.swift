@@ -1,13 +1,35 @@
+import Observation
 import SwiftUI
 
 struct ExpandedNotchHeaderView: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.9))
+    @Bindable var model: AgentSessionModel
 
-            Spacer(minLength: 0)
+    var body: some View {
+        HStack(spacing: 0) {
+            summaryLabel(
+                systemImage: model.statusIconName,
+                text: model.topRailLeadingSummary
+            )
+
+            Spacer(minLength: 128)
+
+            summaryLabel(
+                systemImage: "clock",
+                text: model.topRailTrailingSummary
+            )
         }
+        .frame(height: 20)
+    }
+
+    private func summaryLabel(systemImage: String, text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: systemImage)
+                .font(.caption2)
+            Text(text)
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .foregroundStyle(.white.opacity(0.74))
     }
 }

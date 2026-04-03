@@ -10,7 +10,6 @@ struct CompactTrailingView: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .foregroundStyle(.white)
-            .rotationEffect(.degrees(180))
             .accessibilityLabel("Open Memo")
     }
 }

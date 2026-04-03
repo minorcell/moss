@@ -8,15 +8,15 @@ enum LLMClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            "模型服务返回了无法识别的响应。"
+            "The model service returned an unrecognized response."
         case let .nonSuccessfulHTTPStatus(code, message):
             if message.trimmedNonEmpty == nil {
-                "模型服务返回错误状态码：\(code)。"
+                "The model service returned HTTP status \(code)."
             } else {
-                "模型服务返回错误状态码：\(code)，信息：\(message)。"
+                "The model service returned HTTP status \(code): \(message)."
             }
         case .emptyModelResponse:
-            "模型服务没有返回可用文本。"
+            "The model service returned no usable text."
         }
     }
 }

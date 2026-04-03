@@ -4,6 +4,7 @@ import AppKit
 final class NotchInteractionMonitor {
     private let windowProvider: () -> NSWindow?
     private let isExpandedProvider: () -> Bool
+    private let shouldPreventAutoCollapse: () -> Bool
     private let onCollapseRequest: () -> Void
     private let onEscape: () -> Void
 
@@ -13,17 +14,19 @@ final class NotchInteractionMonitor {
     private var globalPointerMonitor: Any?
     private var localKeyMonitor: Any?
     private var resignActiveObserver: NSObjectProtocol?
-    private var pendingPointerExitTask: Task<Void, Never>?
-    private let pointerExitDelay: Duration = .milliseconds(220)
+    private var pendingAutoCollapseTask: Task<Void, Never>?
+    private let autoCollapseDelay: Duration = .milliseconds(680)
 
     init(
         windowProvider: @escaping () -> NSWindow?,
         isExpandedProvider: @escaping () -> Bool,
+        shouldPreventAutoCollapse: @escaping () -> Bool,
         onCollapseRequest: @escaping () -> Void,
         onEscape: @escaping () -> Void
     ) {
         self.windowProvider = windowProvider
         self.isExpandedProvider = isExpandedProvider
+        self.shouldPreventAutoCollapse = shouldPreventAutoCollapse
         self.onCollapseRequest = onCollapseRequest
         self.onEscape = onEscape
     }
@@ -111,8 +114,31 @@ final class NotchInteractionMonitor {
             self.resignActiveObserver = nil
         }
 
-        pendingPointerExitTask?.cancel()
-        pendingPointerExitTask = nil
+        cancelPendingAutoCollapse()
+    }
+
+    func evaluateAutoCollapse() {
+        guard isExpandedProvider() else {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        guard shouldPreventAutoCollapse() == false else {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        guard let window = windowProvider(), window.isVisible else {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        if window.frame.contains(NSEvent.mouseLocation) {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        scheduleAutoCollapse()
     }
 
     private func handleMouseInteraction() {
@@ -120,44 +146,48 @@ final class NotchInteractionMonitor {
         guard let window = windowProvider(), window.isVisible else { return }
 
         let mouseLocation = NSEvent.mouseLocation
-        if window.frame.contains(mouseLocation) == false {
-            onCollapseRequest()
+        if window.frame.contains(mouseLocation) {
+            cancelPendingAutoCollapse()
+            return
         }
+
+        scheduleAutoCollapse()
     }
 
     private func handlePointerMovement() {
         guard isExpandedProvider() else {
-            cancelPendingPointerExit()
+            cancelPendingAutoCollapse()
             return
         }
 
         guard let window = windowProvider(), window.isVisible else {
-            cancelPendingPointerExit()
+            cancelPendingAutoCollapse()
             return
         }
 
         let mouseLocation = NSEvent.mouseLocation
         if window.frame.contains(mouseLocation) {
-            cancelPendingPointerExit()
+            cancelPendingAutoCollapse()
             return
         }
 
-        schedulePointerExit()
+        scheduleAutoCollapse()
     }
 
-    private func schedulePointerExit() {
-        guard pendingPointerExitTask == nil else { return }
+    private func scheduleAutoCollapse() {
+        guard pendingAutoCollapseTask == nil else { return }
 
-        pendingPointerExitTask = Task { @MainActor [weak self] in
+        pendingAutoCollapseTask = Task { @MainActor [weak self] in
             guard let self else { return }
 
             defer {
-                self.pendingPointerExitTask = nil
+                self.pendingAutoCollapseTask = nil
             }
 
-            try? await Task.sleep(for: self.pointerExitDelay)
+            try? await Task.sleep(for: self.autoCollapseDelay)
             guard Task.isCancelled == false else { return }
             guard self.isExpandedProvider() else { return }
+            guard self.shouldPreventAutoCollapse() == false else { return }
             guard let window = self.windowProvider(), window.isVisible else { return }
 
             let mouseLocation = NSEvent.mouseLocation
@@ -167,13 +197,13 @@ final class NotchInteractionMonitor {
         }
     }
 
-    private func cancelPendingPointerExit() {
-        pendingPointerExitTask?.cancel()
-        pendingPointerExitTask = nil
+    private func cancelPendingAutoCollapse() {
+        pendingAutoCollapseTask?.cancel()
+        pendingAutoCollapseTask = nil
     }
 
     private func handleAppResignedActive() {
         guard isExpandedProvider() else { return }
-        onCollapseRequest()
+        scheduleAutoCollapse()
     }
 }

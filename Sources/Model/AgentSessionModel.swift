@@ -4,11 +4,16 @@ import Observation
 @MainActor
 @Observable
 final class AgentSessionModel {
+    private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/config.toml and the environment variable declared in env_api_key."
+
     var prompt = ""
     var messages: [ConversationMessage] = []
     var errorMessage: String?
     var isLoading = false
     var focusRequestToken = UUID()
+    var providerName = "Not Configured"
+    var modelName = "Unknown Model"
+    var lastActivityAt: Date?
 
     private let client: LLMClient?
     private let journal: SessionJournal?
@@ -21,8 +26,13 @@ final class AgentSessionModel {
         self.client = client
         self.journal = journal
 
+        if let provider = Self.loadCurrentProvider() {
+            providerName = provider.name
+            modelName = provider.modelID
+        }
+
         if client == nil {
-            errorMessage = "模型客户端初始化失败，请检查 ~/.moss/config.toml 与 env_api_key 对应的环境变量。"
+            errorMessage = Self.clientInitializationError
         }
 
         Task { [weak self] in
@@ -32,6 +42,81 @@ final class AgentSessionModel {
 
     var trimmedPrompt: String {
         prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasConfiguredClient: Bool {
+        client != nil
+    }
+
+    var statusTitle: String {
+        if isLoading {
+            return "Streaming"
+        }
+
+        if errorMessage?.trimmedNonEmpty != nil {
+            return "Issue"
+        }
+
+        if hasConfiguredClient == false {
+            return "Offline"
+        }
+
+        return "Ready"
+    }
+
+    var statusIconName: String {
+        if isLoading {
+            return "waveform"
+        }
+
+        if errorMessage?.trimmedNonEmpty != nil {
+            return "exclamationmark.triangle.fill"
+        }
+
+        if hasConfiguredClient == false {
+            return "wifi.slash"
+        }
+
+        return "checkmark.circle.fill"
+    }
+
+    var providerSummary: String {
+        "\(providerName) · \(modelName)"
+    }
+
+    var topRailLeadingSummary: String {
+        "\(statusTitle) · \(modelName)"
+    }
+
+    var topRailTrailingSummary: String {
+        if let lastActivityAt {
+            let time = lastActivityAt.formatted(date: .omitted, time: .shortened)
+            return "\(promptCountLabel) · \(time)"
+        }
+
+        return promptCountLabel
+    }
+
+    var promptCountLabel: String {
+        let promptCount = messages.reduce(into: 0) { count, message in
+            if message.role == .user {
+                count += 1
+            }
+        }
+
+        if promptCount == 1 {
+            return "1 prompt"
+        }
+
+        return "\(promptCount) prompts"
+    }
+
+    var activitySummary: String {
+        guard let lastActivityAt else {
+            return "No activity"
+        }
+
+        return "Updated \(lastActivityAt.formatted(date: .omitted, time: .shortened))"
     }
 
     var latestDisplayMessage: ConversationMessage? {
@@ -57,7 +142,7 @@ final class AgentSessionModel {
         guard cleanPrompt.isEmpty == false else { return }
 
         guard let client else {
-            errorMessage = "模型客户端初始化失败，请检查 ~/.moss/config.toml 与 env_api_key 对应的环境变量。"
+            errorMessage = Self.clientInitializationError
             return
         }
 
@@ -96,18 +181,21 @@ final class AgentSessionModel {
                 removeMessage(id: assistantMessageID)
             }
             errorMessage = error.localizedDescription
+            lastActivityAt = Date.now
         }
     }
 
     private func appendAssistantDelta(_ delta: String, messageID: UUID) {
         guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
         messages[index].append(delta: delta)
+        lastActivityAt = Date.now
     }
 
     @discardableResult
     private func appendDisplayMessage(role: ConversationMessageRole, text: String) -> UUID {
         let message = ConversationMessage(role: role, rawText: text)
         messages.append(message)
+        lastActivityAt = Date.now
         return message.id
     }
 
@@ -134,5 +222,19 @@ final class AgentSessionModel {
 
             return ConversationMessage(role: role, rawText: message.content)
         }
+
+        if messages.isEmpty == false {
+            lastActivityAt = Date.now
+        }
+    }
+
+    private static func loadCurrentProvider(
+        configurationStore: TOMLConfigurationStore = .init()
+    ) -> ProviderConfiguration? {
+        guard let configuration = try? configurationStore.loadOrCreate() else {
+            return nil
+        }
+
+        return configuration.currentProvider
     }
 }

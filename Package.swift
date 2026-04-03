@@ -2,14 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "NotchAgent",
+    name: "moss",
     platforms: [
         .macOS(.v14),
     ],
     products: [
         .executable(
-            name: "NotchAgent",
-            targets: ["NotchAgent"]
+            name: "moss",
+            targets: ["moss"]
         ),
     ],
     dependencies: [
@@ -17,15 +17,15 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "NotchAgent",
+            name: "moss",
             dependencies: [
                 .product(name: "DynamicNotchKit", package: "DynamicNotchKit"),
             ],
             path: "Sources"
         ),
         .testTarget(
-            name: "NotchAgentTests",
-            dependencies: ["NotchAgent"],
+            name: "mossTests",
+            dependencies: ["moss"],
             path: "Tests/NotchAgentTests"
         ),
     ]

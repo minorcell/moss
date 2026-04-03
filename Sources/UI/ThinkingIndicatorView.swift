@@ -7,7 +7,7 @@ struct ThinkingIndicatorView: View {
             let dotCount = (tick % 3) + 1
             let dots = String(repeating: ".", count: dotCount)
 
-            Text("思考中\(dots)")
+            Text("Thinking\(dots)")
                 .foregroundStyle(.secondary)
                 .bold()
         }

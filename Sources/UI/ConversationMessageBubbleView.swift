@@ -29,7 +29,7 @@ struct ConversationMessageBubbleView: View {
 
     private var bubbleBackground: some ShapeStyle {
         if message.role == .assistant {
-            return AnyShapeStyle(.white.opacity(0.06))
+            return AnyShapeStyle(.clear)
         }
 
         return AnyShapeStyle(.white.opacity(0.12))
