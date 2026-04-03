@@ -14,11 +14,18 @@ final class AgentSessionModel {
     var providerName = "Not Configured"
     var modelName = "Unknown Model"
     var lastActivityAt: Date?
+    var compactStatusOption: CompactSystemStatusOption = .defaultOption
+    var compactStatusSymbolName = "clock"
+    var compactStatusValueText = "--"
+    var compactStatusAccessibilityLabel = "System status"
+    var compactShowLeadingLogo = true
+    var compactShowStatusIcon = false
 
     private var client: LLMClient?
     private let journal: SessionJournal?
     private var systemPrompt: String
     private var conversationMessages: [ChatCompletionsMessageRequest] = []
+    private var compactStatusRefreshTask: Task<Void, Never>?
 
     init(
         client: LLMClient? = LLMClient.makeDefault(),
@@ -29,10 +36,9 @@ final class AgentSessionModel {
         self.systemPrompt = SystemPromptProvider.load()
         self.conversationMessages = [Self.makeSystemMessage(content: systemPrompt)]
 
-        if let provider = Self.loadCurrentProvider() {
-            providerName = provider.name
-            modelName = provider.modelID
-        }
+        applyConfiguration(Self.loadConfiguration())
+        refreshCompactStatusSnapshot()
+        startCompactStatusRefreshLoop()
 
         if client == nil {
             errorMessage = Self.clientInitializationError
@@ -141,13 +147,9 @@ final class AgentSessionModel {
     }
 
     func reloadConfiguration() {
-        if let provider = Self.loadCurrentProvider() {
-            providerName = provider.name
-            modelName = provider.modelID
-        } else {
-            providerName = "Not Configured"
-            modelName = "Unknown Model"
-        }
+        applyConfiguration(Self.loadConfiguration())
+        refreshCompactStatusSnapshot()
+        startCompactStatusRefreshLoop()
 
         systemPrompt = SystemPromptProvider.load()
         ensureSystemPromptAtConversationStart()
@@ -252,14 +254,14 @@ final class AgentSessionModel {
         }
     }
 
-    private static func loadCurrentProvider(
+    private static func loadConfiguration(
         configurationStore: TOMLConfigurationStore = .init()
-    ) -> ProviderConfiguration? {
+    ) -> MossConfiguration? {
         guard let configuration = try? configurationStore.loadOrCreate() else {
             return nil
         }
 
-        return configuration.currentProvider
+        return configuration
     }
 
     private func ensureSystemPromptAtConversationStart() {
@@ -269,5 +271,41 @@ final class AgentSessionModel {
 
     private static func makeSystemMessage(content: String) -> ChatCompletionsMessageRequest {
         ChatCompletionsMessageRequest(role: "system", content: content)
+    }
+
+    private func applyConfiguration(_ configuration: MossConfiguration?) {
+        if let provider = configuration?.currentProvider {
+            providerName = provider.name
+            modelName = provider.modelID
+        } else {
+            providerName = "Not Configured"
+            modelName = "Unknown Model"
+        }
+
+        compactStatusOption = configuration?.compactStatus ?? .defaultOption
+        compactShowLeadingLogo = configuration?.compactShowLeadingLogo ?? true
+        compactShowStatusIcon = configuration?.compactShowStatusIcon ?? false
+    }
+
+    private func refreshCompactStatusSnapshot(now: Date = .now) {
+        let snapshot = CompactSystemStatusProvider.snapshot(for: compactStatusOption, now: now)
+        compactStatusSymbolName = snapshot.symbolName
+        compactStatusValueText = snapshot.valueText
+        compactStatusAccessibilityLabel = snapshot.accessibilityLabel
+    }
+
+    private func startCompactStatusRefreshLoop() {
+        compactStatusRefreshTask?.cancel()
+        compactStatusRefreshTask = Task { [weak self] in
+            while Task.isCancelled == false {
+                guard let self else {
+                    return
+                }
+
+                self.refreshCompactStatusSnapshot()
+                let interval = self.compactStatusOption.refreshInterval
+                try? await Task.sleep(for: interval)
+            }
+        }
     }
 }

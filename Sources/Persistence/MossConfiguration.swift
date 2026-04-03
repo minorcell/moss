@@ -11,6 +11,9 @@ struct ProviderConfiguration: Sendable {
 struct MossConfiguration: Sendable {
     let currentProviderID: String
     let providers: [String: ProviderConfiguration]
+    let compactStatus: CompactSystemStatusOption
+    let compactShowLeadingLogo: Bool
+    let compactShowStatusIcon: Bool
 
     var currentProvider: ProviderConfiguration? {
         providers[currentProviderID]
@@ -27,7 +30,10 @@ struct MossConfiguration: Sendable {
 
         return MossConfiguration(
             currentProviderID: provider.id,
-            providers: [provider.id: provider]
+            providers: [provider.id: provider],
+            compactStatus: .defaultOption,
+            compactShowLeadingLogo: true,
+            compactShowStatusIcon: false
         )
     }
 }

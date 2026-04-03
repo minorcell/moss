@@ -6,12 +6,27 @@ struct CompactTrailingView: View {
     let onExpand: () -> Void
 
     var body: some View {
-        Button("System Functions", systemImage: "controlcenter", action: onExpand)
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.6))
-            .font(.system(size: 12, weight: .medium))
-            .frame(width: 24, height: 24)
-            .accessibilityLabel("System Functions")
+        Button(action: onExpand) {
+            HStack(spacing: 5) {
+                if model.compactShowStatusIcon {
+                    Image(systemName: model.compactStatusSymbolName)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.74))
+                }
+                Text(model.compactStatusValueText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1)
+            }
+            .frame(
+                width: CompactNotchLayout.sideWidth,
+                height: CompactNotchLayout.sideHeight,
+                alignment: .trailing
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .frame(width: CompactNotchLayout.sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
+        .accessibilityLabel(model.compactStatusAccessibilityLabel)
     }
 }

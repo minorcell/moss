@@ -73,6 +73,7 @@ enum SettingsOperationStatus {
 final class MossSettingsViewModel {
     enum Section: String, CaseIterable, Identifiable {
         case provider = "Provider"
+        case appearance = "Appearance"
         case sessions = "Sessions"
 
         var id: String {
@@ -90,6 +91,9 @@ final class MossSettingsViewModel {
     var baseURL = ""
     var envAPIKey = ""
     var modelID = ""
+    var compactStatusOption: CompactSystemStatusOption = .defaultOption
+    var compactShowLeadingLogo = true
+    var compactShowStatusIcon = false
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
@@ -249,7 +253,10 @@ final class MossSettingsViewModel {
 
         let configuration = MossConfiguration(
             currentProviderID: resolvedCurrentProviderID,
-            providers: providerMap
+            providers: providerMap,
+            compactStatus: compactStatusOption,
+            compactShowLeadingLogo: compactShowLeadingLogo,
+            compactShowStatusIcon: compactShowStatusIcon
         )
 
         do {
@@ -342,6 +349,9 @@ final class MossSettingsViewModel {
 
             providers = loadedProviders
             currentProviderID = configuration.currentProviderID
+            compactStatusOption = configuration.compactStatus
+            compactShowLeadingLogo = configuration.compactShowLeadingLogo
+            compactShowStatusIcon = configuration.compactShowStatusIcon
 
             if providers.contains(where: { $0.id == currentProviderID }) {
                 selectedProviderID = currentProviderID
@@ -358,6 +368,9 @@ final class MossSettingsViewModel {
             baseURL = ""
             envAPIKey = ""
             modelID = ""
+            compactStatusOption = .defaultOption
+            compactShowLeadingLogo = true
+            compactShowStatusIcon = false
             setError("Failed to load configuration.")
         }
     }

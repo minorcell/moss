@@ -7,19 +7,21 @@ struct CompactLeadingView: View {
 
     var body: some View {
         Button(action: onExpand) {
-            HStack {
-                if model.isLoading {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(.white)
-                } else {
+            HStack(spacing: 0) {
+                if model.compactShowLeadingLogo {
                     MossLogoMark(size: 13)
                         .foregroundStyle(.white)
                 }
-                Spacer()
             }
+            .frame(
+                width: CompactNotchLayout.sideWidth,
+                height: CompactNotchLayout.sideHeight,
+                alignment: .leading
+            )
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: CompactNotchLayout.sideWidth, height: CompactNotchLayout.sideHeight, alignment: .leading)
         .accessibilityLabel("Open Memo")
     }
 }

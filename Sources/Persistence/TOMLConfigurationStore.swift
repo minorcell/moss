@@ -39,6 +39,9 @@ struct TOMLConfigurationStore {
     private func parse(_ content: String) -> MossConfiguration? {
         var currentProviderID: String?
         var providers: [String: ProviderDraft] = [:]
+        var compactStatus = CompactSystemStatusOption.defaultOption
+        var compactShowLeadingLogo = true
+        var compactShowStatusIcon = false
         var activeProviderSectionID: String?
 
         for rawLine in content.split(whereSeparator: \.isNewline) {
@@ -83,6 +86,12 @@ struct TOMLConfigurationStore {
                 providers[providerID] = draft
             } else if key == "current_provider" {
                 currentProviderID = value
+            } else if key == "compact_status" {
+                compactStatus = CompactSystemStatusOption(rawValue: value) ?? .defaultOption
+            } else if key == "compact_show_leading_logo" {
+                compactShowLeadingLogo = parseBoolean(value) ?? compactShowLeadingLogo
+            } else if key == "compact_show_status_icon" {
+                compactShowStatusIcon = parseBoolean(value) ?? compactShowStatusIcon
             }
         }
 
@@ -102,13 +111,19 @@ struct TOMLConfigurationStore {
 
         return MossConfiguration(
             currentProviderID: resolvedCurrentProviderID,
-            providers: finalizedProviders
+            providers: finalizedProviders,
+            compactStatus: compactStatus,
+            compactShowLeadingLogo: compactShowLeadingLogo,
+            compactShowStatusIcon: compactShowStatusIcon
         )
     }
 
     private func serialize(_ configuration: MossConfiguration) -> String {
         var lines: [String] = []
         lines.append("current_provider = \"\(configuration.currentProviderID)\"")
+        lines.append("compact_status = \"\(configuration.compactStatus.rawValue)\"")
+        lines.append("compact_show_leading_logo = \(configuration.compactShowLeadingLogo)")
+        lines.append("compact_show_status_icon = \(configuration.compactShowStatusIcon)")
 
         for providerID in configuration.providers.keys.sorted() {
             guard let provider = configuration.providers[providerID] else { continue }
@@ -133,6 +148,17 @@ struct TOMLConfigurationStore {
 
     private func escape(_ value: String) -> String {
         value.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
+    }
+
+    private func parseBoolean(_ value: String) -> Bool? {
+        switch value.lowercased() {
+        case "true":
+            return true
+        case "false":
+            return false
+        default:
+            return nil
+        }
     }
 }
 

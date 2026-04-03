@@ -17,6 +17,8 @@ struct MossSettingsView: View {
                 Group {
                     if viewModel.selectedSection == .provider {
                         providerSection
+                    } else if viewModel.selectedSection == .appearance {
+                        appearanceSection
                     } else {
                         sessionsSection
                     }
@@ -163,6 +165,45 @@ struct MossSettingsView: View {
         }
     }
 
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Compact Notch")
+                .font(.headline)
+                .foregroundStyle(.white)
+
+            compactStatusPicker
+
+            appearanceToggle(
+                title: "Show Left Logo",
+                subtitle: "Display the logo on the compact leading side.",
+                isOn: $viewModel.compactShowLeadingLogo
+            )
+
+            appearanceToggle(
+                title: "Show Status Icon",
+                subtitle: "Display icon before compact status text on the right side.",
+                isOn: $viewModel.compactShowStatusIcon
+            )
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+
+                Button("Reload", systemImage: "arrow.clockwise") {
+                    viewModel.reloadAll()
+                }
+                .buttonStyle(SettingsButtonStyle())
+
+                Button("Save", systemImage: viewModel.saveButtonSymbolName) {
+                    viewModel.saveConfiguration()
+                }
+                .buttonStyle(SettingsButtonStyle(prominence: .prominent))
+            }
+        }
+        .padding(18)
+        .background(.white.opacity(0.06))
+        .clipShape(.rect(cornerRadius: 18))
+    }
+
     private func providerListRow(_ provider: EditableProvider) -> some View {
         let isSelected = provider.id == viewModel.selectedProviderID
         let isCurrent = provider.id == viewModel.currentProviderID
@@ -243,6 +284,47 @@ struct MossSettingsView: View {
         .padding(18)
         .background(.white.opacity(0.06))
         .clipShape(.rect(cornerRadius: 18))
+    }
+
+    private var compactStatusPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Compact Right Status")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.66))
+
+            Picker("Compact Right Status", selection: $viewModel.compactStatusOption) {
+                ForEach(CompactSystemStatusOption.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tint(.white.opacity(0.9))
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .background(.white.opacity(0.08))
+            .clipShape(.rect(cornerRadius: 12))
+        }
+    }
+
+    private func appearanceToggle(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: isOn) {
+                Text(title)
+                    .foregroundStyle(.white)
+            }
+            .toggleStyle(.switch)
+            .tint(.white.opacity(0.7))
+
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.58))
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(.white.opacity(0.08))
+        .clipShape(.rect(cornerRadius: 12))
     }
 
     private func sessionRow(_ file: SessionFileRecord) -> some View {

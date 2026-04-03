@@ -11,6 +11,7 @@ Moss is an intelligent AI assistant that resides permanently in the macOS Dynami
 - Right-click status bar icon for `Settings…`
 - Multiple provider profiles with one selectable `current_provider`
 - Real-time system status display (Clock, Battery, CPU, Memory)
+- Appearance controls for compact notch (show/hide left logo, show/hide status icon)
 - Configurable provider settings saved in `~/.moss/config.toml`
 - Session logs saved as JSONL in `~/.moss/sessions/<yyyy-mm-dd>.jsonl`
 - Customizable system prompt loaded from `prompt.md`
@@ -63,7 +64,7 @@ In addition to the Dynamic Island, Moss provides traditional status bar access:
 The settings window includes:
 
 - Provider management (multiple providers, current provider selection, name/base URL/env API key/model id)
-- Compact right status selection (only one active at a time)
+- Appearance section (compact right status selector + minimal icon toggles)
 - Session file management (refresh, reveal in Finder, delete single file, delete all)
 
 ## Config File
@@ -73,6 +74,8 @@ The settings window includes:
 ```toml
 current_provider = "linkingai"
 compact_status = "clock" # clock | battery | cpu_load | memory
+compact_show_leading_logo = true
+compact_show_status_icon = false
 
 [providers.linkingai]
 name = "LinkingAI"
