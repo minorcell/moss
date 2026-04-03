@@ -11,7 +11,7 @@ struct MossSettingsView: View {
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 18) {
-                titleView
+                header
                 sectionPicker
 
                 Group {
@@ -22,16 +22,10 @@ struct MossSettingsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-                if let statusMessage = viewModel.statusMessage?.trimmedNonEmpty {
-                    Text(statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.74))
-                }
             }
             .padding(24)
         }
-        .frame(minWidth: 700, minHeight: 500)
+        .frame(minWidth: 760, minHeight: 540)
         .confirmationDialog(
             "Delete all session files?",
             isPresented: $isConfirmingDeleteAll,
@@ -44,14 +38,24 @@ struct MossSettingsView: View {
         }
     }
 
-    private var titleView: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Moss Settings")
-                .font(.title2.bold())
-                .foregroundStyle(.white)
-            Text("Configure your provider and manage session files.")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.7))
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Moss Settings")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                Text("Manage providers, choose current provider, and control session files.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: viewModel.operationStatus.symbolName)
+                .font(.headline)
+                .foregroundStyle(.white.opacity(viewModel.operationStatus.opacity))
+                .help(viewModel.operationHint)
+                .accessibilityLabel(viewModel.operationHint)
         }
     }
 
@@ -62,7 +66,7 @@ struct MossSettingsView: View {
                     viewModel.selectedSection = section
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(viewModel.selectedSection == section ? 0.95 : 0.68))
+                .foregroundStyle(.white.opacity(viewModel.selectedSection == section ? 0.95 : 0.7))
                 .padding(.vertical, 8)
                 .padding(.horizontal, 14)
                 .background(viewModel.selectedSection == section ? .white.opacity(0.16) : .white.opacity(0.08))
@@ -72,40 +76,116 @@ struct MossSettingsView: View {
     }
 
     private var providerSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SettingField(title: "Provider ID", text: $viewModel.providerID, placeholder: "openai-compatible")
-            SettingField(title: "Provider Name", text: $viewModel.providerName, placeholder: "OpenAI-Compatible Gateway")
-            SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.example.com/v1")
-            SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "OPENAI_API_KEY")
-            SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "gpt-5.4-mini")
-
-            HStack(spacing: 10) {
-                Button("Reload") {
-                    viewModel.reloadAll()
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Providers")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    Button("Add", systemImage: "plus") {
+                        viewModel.addProvider()
+                    }
+                    .buttonStyle(SettingsButtonStyle())
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.85))
-                .padding(.vertical, 8)
-                .padding(.horizontal, 14)
-                .background(.white.opacity(0.1))
-                .clipShape(.capsule)
 
-                Spacer(minLength: 0)
-
-                Button("Save Configuration") {
-                    viewModel.saveConfiguration()
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(viewModel.providers) { provider in
+                            providerListRow(provider)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 16)
-                .background(.white.opacity(0.2))
-                .clipShape(.capsule)
+                .scrollIndicators(.visible)
             }
+            .frame(width: 232)
+            .padding(16)
+            .background(.white.opacity(0.06))
+            .clipShape(.rect(cornerRadius: 16))
+
+            VStack(alignment: .leading, spacing: 14) {
+                if viewModel.selectedProvider != nil {
+                    HStack {
+                        Text("Provider Details")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                        if viewModel.isSelectedProviderCurrent {
+                            Label("Current", systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.78))
+                        }
+                    }
+
+                    SettingField(title: "Name", text: $viewModel.providerName, placeholder: "OpenAI-Compatible")
+                    SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.example.com/v1")
+                    SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "OPENAI_API_KEY")
+                    SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "gpt-5.4-mini")
+
+                    HStack(spacing: 10) {
+                        Button(
+                            viewModel.isSelectedProviderCurrent ? "Current Provider" : "Set Current",
+                            systemImage: viewModel.isSelectedProviderCurrent ? "checkmark.circle.fill" : "checkmark.circle"
+                        ) {
+                            viewModel.setSelectedAsCurrentProvider()
+                        }
+                        .buttonStyle(SettingsButtonStyle())
+                        .disabled(viewModel.selectedProvider == nil || viewModel.isSelectedProviderCurrent)
+
+                        Button("Remove", systemImage: "trash") {
+                            viewModel.removeSelectedProvider()
+                        }
+                        .buttonStyle(SettingsButtonStyle())
+                        .disabled(viewModel.canRemoveProvider == false)
+
+                        Spacer(minLength: 0)
+
+                        Button("Reload", systemImage: "arrow.clockwise") {
+                            viewModel.reloadAll()
+                        }
+                        .buttonStyle(SettingsButtonStyle())
+
+                        Button("Save", systemImage: viewModel.saveButtonSymbolName) {
+                            viewModel.saveConfiguration()
+                        }
+                        .buttonStyle(SettingsButtonStyle(prominence: .prominent))
+                    }
+                } else {
+                    Text("Add a provider to begin.")
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.white.opacity(0.06))
+            .clipShape(.rect(cornerRadius: 16))
         }
-        .padding(18)
-        .background(.white.opacity(0.06))
-        .clipShape(.rect(cornerRadius: 18))
+    }
+
+    private func providerListRow(_ provider: EditableProvider) -> some View {
+        let isSelected = provider.id == viewModel.selectedProviderID
+        let isCurrent = provider.id == viewModel.currentProviderID
+
+        return Button {
+            viewModel.selectProvider(provider.id)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isCurrent ? "checkmark.circle.fill" : "circle")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(isCurrent ? 0.88 : 0.42))
+                Text(provider.displayName)
+                    .font(.callout)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .background(isSelected ? .white.opacity(0.16) : .white.opacity(0.08))
+            .clipShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     private var sessionsSection: some View {
@@ -117,27 +197,24 @@ struct MossSettingsView: View {
                 Text("\(viewModel.sessionFiles.count)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
-
                 Spacer(minLength: 0)
 
-                Button("Reveal in Finder") {
+                Button("Reveal", systemImage: "folder") {
                     viewModel.revealSessionsInFinder()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.84))
+                .buttonStyle(SettingsButtonStyle())
 
-                Button("Refresh") {
+                Button("Refresh", systemImage: "arrow.clockwise") {
                     viewModel.reloadSessions()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.84))
+                .buttonStyle(SettingsButtonStyle())
             }
 
             if viewModel.sessionFiles.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("No session files yet.")
                         .foregroundStyle(.white.opacity(0.76))
-                    Text("Logs are written to ~/.moss/sessions/<yyyy-mm-dd>.jsonl")
+                    Text("Logs path: ~/.moss/sessions/<yyyy-mm-dd>.jsonl")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.6))
                 }
@@ -157,15 +234,10 @@ struct MossSettingsView: View {
 
             HStack {
                 Spacer(minLength: 0)
-                Button("Delete All Sessions") {
+                Button("Delete All", systemImage: "trash") {
                     isConfirmingDeleteAll = true
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.88))
-                .padding(.vertical, 8)
-                .padding(.horizontal, 14)
-                .background(.white.opacity(0.1))
-                .clipShape(.capsule)
+                .buttonStyle(SettingsButtonStyle())
             }
         }
         .padding(18)
@@ -186,11 +258,10 @@ struct MossSettingsView: View {
 
             Spacer(minLength: 0)
 
-            Button("Delete") {
+            Button("Delete", systemImage: "trash") {
                 viewModel.deleteSession(file)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.82))
+            .buttonStyle(SettingsButtonStyle())
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)

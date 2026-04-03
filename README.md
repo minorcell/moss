@@ -7,6 +7,7 @@ Moss is a notch-native AI assistant for macOS with a compact, always-available U
 - Dynamic Notch interaction (compact and expanded states)
 - Left-click status bar icon to open Moss quickly
 - Right-click status bar icon for `Settings…`
+- Multiple provider profiles with one selectable `current_provider`
 - Configurable provider settings saved in `~/.moss/config.toml`
 - Session logs saved as JSONL in `~/.moss/sessions/<yyyy-mm-dd>.jsonl`
 - System prompt loaded from `prompt.md`
@@ -46,7 +47,7 @@ swift run moss
 
 The settings window includes:
 
-- Provider configuration (provider id/name/base URL/env API key/model id)
+- Provider management (multiple providers, current provider selection, name/base URL/env API key/model id)
 - Session file management (refresh, reveal in Finder, delete single file, delete all)
 
 ## Prompt Configuration
