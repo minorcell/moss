@@ -8,8 +8,13 @@ struct CompactLeadingView: View {
     var body: some View {
         Button(action: onExpand) {
             HStack {
-                Image(systemName: model.isLoading ? "ellipsis" : "sparkles")
-                    .foregroundStyle(.white)
+                if model.isLoading {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
+                } else {
+                    MossLogoMark(size: 13)
+                        .foregroundStyle(.white)
+                }
                 Spacer()
             }
         }

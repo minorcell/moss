@@ -14,7 +14,7 @@ struct ExpandedNotchView: View {
                     if let latestMessage = model.latestDisplayMessage,
                        latestMessage.rawText.trimmedNonEmpty != nil {
                         ConversationMessageBubbleView(message: latestMessage)
-                    } else {
+                    } else if model.isLoading == false {
                         Text("Press Enter to send your prompt.")
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 10)
@@ -42,8 +42,9 @@ struct ExpandedNotchView: View {
                 focusBinding: $isInputFocused
             )
         }
-        .padding(14)
-        .padding(.top, 20)
+        .padding(.horizontal, 14)
+        .padding(.top, 24)
+        .padding(.bottom, 6)
         .frame(width: 580)
         .background(.black)
         .clipShape(.rect(cornerRadius: 24))

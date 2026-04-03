@@ -27,7 +27,8 @@ final class StatusBarController: NSObject {
     private func configureButton() {
         guard let button = statusItem.button else { return }
 
-        button.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Moss")
+        button.image = MossLogoAsset.statusBarImage(pointSize: 16) ??
+            NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Moss")
         button.image?.isTemplate = true
         button.toolTip = "Moss"
         button.target = self
