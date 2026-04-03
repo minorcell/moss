@@ -172,6 +172,7 @@ struct MossSettingsView: View {
                 .foregroundStyle(.white)
 
             compactStatusPicker
+            compactWidthControl
 
             appearanceToggle(
                 title: "Show Left Logo",
@@ -306,6 +307,31 @@ struct MossSettingsView: View {
             .background(.white.opacity(0.08))
             .clipShape(.rect(cornerRadius: 12))
         }
+    }
+
+    private var compactWidthControl: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Compact Side Width")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.66))
+                Spacer(minLength: 0)
+                Text("\(Int(viewModel.compactSideWidth.rounded()))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+
+            Slider(
+                value: $viewModel.compactSideWidth,
+                in: Double(CompactNotchLayout.minSideWidth)...Double(CompactNotchLayout.maxSideWidth),
+                step: 1
+            )
+            .tint(.white.opacity(0.82))
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(.white.opacity(0.08))
+        .clipShape(.rect(cornerRadius: 12))
     }
 
     private func appearanceToggle(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {

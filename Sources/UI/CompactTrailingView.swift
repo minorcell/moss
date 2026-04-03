@@ -6,10 +6,12 @@ struct CompactTrailingView: View {
     let onExpand: () -> Void
 
     var body: some View {
+        let sideWidth = CompactNotchLayout.clampedSideWidth(model.compactSideWidth)
+
         Button(action: onExpand) {
             HStack(spacing: 5) {
                 if model.compactShowStatusIcon {
-                    Image(systemName: model.compactStatusSymbolName)
+                    statusIcon
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.74))
                 }
@@ -19,14 +21,25 @@ struct CompactTrailingView: View {
                     .lineLimit(1)
             }
             .frame(
-                width: CompactNotchLayout.sideWidth,
+                width: sideWidth,
                 height: CompactNotchLayout.sideHeight,
                 alignment: .trailing
             )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(width: CompactNotchLayout.sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
+        .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
         .accessibilityLabel(model.compactStatusAccessibilityLabel)
+    }
+
+    @ViewBuilder
+    private var statusIcon: some View {
+        if let variableValue = model.compactStatusSymbolVariableValue {
+            Image(systemName: model.compactStatusSymbolName, variableValue: variableValue)
+                .symbolRenderingMode(.hierarchical)
+        } else {
+            Image(systemName: model.compactStatusSymbolName)
+                .symbolRenderingMode(.hierarchical)
+        }
     }
 }

@@ -40,6 +40,7 @@ struct TOMLConfigurationStore {
         var currentProviderID: String?
         var providers: [String: ProviderDraft] = [:]
         var compactStatus = CompactSystemStatusOption.defaultOption
+        var compactSideWidth = Double(CompactNotchLayout.defaultSideWidth)
         var compactShowLeadingLogo = true
         var compactShowStatusIcon = false
         var activeProviderSectionID: String?
@@ -88,6 +89,10 @@ struct TOMLConfigurationStore {
                 currentProviderID = value
             } else if key == "compact_status" {
                 compactStatus = CompactSystemStatusOption(rawValue: value) ?? .defaultOption
+            } else if key == "compact_side_width" {
+                if let parsedWidth = parseDouble(value) {
+                    compactSideWidth = CompactNotchLayout.clampedSideWidth(parsedWidth)
+                }
             } else if key == "compact_show_leading_logo" {
                 compactShowLeadingLogo = parseBoolean(value) ?? compactShowLeadingLogo
             } else if key == "compact_show_status_icon" {
@@ -113,6 +118,7 @@ struct TOMLConfigurationStore {
             currentProviderID: resolvedCurrentProviderID,
             providers: finalizedProviders,
             compactStatus: compactStatus,
+            compactSideWidth: compactSideWidth,
             compactShowLeadingLogo: compactShowLeadingLogo,
             compactShowStatusIcon: compactShowStatusIcon
         )
@@ -122,6 +128,7 @@ struct TOMLConfigurationStore {
         var lines: [String] = []
         lines.append("current_provider = \"\(configuration.currentProviderID)\"")
         lines.append("compact_status = \"\(configuration.compactStatus.rawValue)\"")
+        lines.append("compact_side_width = \(Int(configuration.compactSideWidth.rounded()))")
         lines.append("compact_show_leading_logo = \(configuration.compactShowLeadingLogo)")
         lines.append("compact_show_status_icon = \(configuration.compactShowStatusIcon)")
 
@@ -159,6 +166,10 @@ struct TOMLConfigurationStore {
         default:
             return nil
         }
+    }
+
+    private func parseDouble(_ value: String) -> Double? {
+        Double(value.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 

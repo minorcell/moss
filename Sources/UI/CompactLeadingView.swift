@@ -6,6 +6,8 @@ struct CompactLeadingView: View {
     let onExpand: () -> Void
 
     var body: some View {
+        let sideWidth = CompactNotchLayout.clampedSideWidth(model.compactSideWidth)
+
         Button(action: onExpand) {
             HStack(spacing: 0) {
                 if model.compactShowLeadingLogo {
@@ -14,14 +16,14 @@ struct CompactLeadingView: View {
                 }
             }
             .frame(
-                width: CompactNotchLayout.sideWidth,
+                width: sideWidth,
                 height: CompactNotchLayout.sideHeight,
                 alignment: .leading
             )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(width: CompactNotchLayout.sideWidth, height: CompactNotchLayout.sideHeight, alignment: .leading)
+        .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .leading)
         .accessibilityLabel("Open Memo")
     }
 }

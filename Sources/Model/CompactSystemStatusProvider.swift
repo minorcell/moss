@@ -4,17 +4,23 @@ import IOKit.ps
 
 struct CompactSystemStatusSnapshot: Sendable {
     let symbolName: String
+    let symbolVariableValue: Double?
     let valueText: String
     let accessibilityLabel: String
 }
 
+@MainActor
 enum CompactSystemStatusProvider {
+    private static var previousNetworkSample: NetworkCounterSample?
+
     static func snapshot(for option: CompactSystemStatusOption, now: Date = .now) -> CompactSystemStatusSnapshot {
         switch option {
         case .clock:
             return clockSnapshot(now: now)
         case .battery:
             return batterySnapshot()
+        case .networkSpeed:
+            return networkSpeedSnapshot(now: now)
         case .cpuLoad:
             return cpuSnapshot()
         case .memory:
@@ -26,6 +32,7 @@ enum CompactSystemStatusProvider {
         let time = now.formatted(date: .omitted, time: .shortened)
         return CompactSystemStatusSnapshot(
             symbolName: "clock",
+            symbolVariableValue: nil,
             valueText: time,
             accessibilityLabel: "Current time \(time)"
         )
@@ -35,6 +42,7 @@ enum CompactSystemStatusProvider {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else {
             return CompactSystemStatusSnapshot(
                 symbolName: "powerplug",
+                symbolVariableValue: nil,
                 valueText: "AC",
                 accessibilityLabel: "Battery status unavailable"
             )
@@ -55,33 +63,81 @@ enum CompactSystemStatusProvider {
             let sourceState = description[kIOPSPowerSourceStateKey as String] as? String
             let onAC = sourceState == (kIOPSACPowerValue as String)
 
-            let symbolName: String
-            if isCharging {
-                symbolName = "bolt.fill"
-            } else if percent >= 75 {
-                symbolName = "battery.100"
-            } else if percent >= 50 {
-                symbolName = "battery.75"
-            } else if percent >= 25 {
-                symbolName = "battery.50"
-            } else {
-                symbolName = "battery.25"
-            }
-
             let displayPercent = Swift.max(0, Swift.min(percent, 100))
             let display = "\(displayPercent)%"
+            let variableValue = Double(displayPercent) / 100
+            let symbolName = "battery.100percent"
             let stateLabel = onAC ? "on power adapter" : "on battery"
+            let chargeLabel = isCharging ? ", charging" : ""
             return CompactSystemStatusSnapshot(
                 symbolName: symbolName,
+                symbolVariableValue: variableValue,
                 valueText: display,
-                accessibilityLabel: "Battery \(display), \(stateLabel)"
+                accessibilityLabel: "Battery \(display), \(stateLabel)\(chargeLabel)"
             )
         }
 
         return CompactSystemStatusSnapshot(
             symbolName: "powerplug",
+            symbolVariableValue: nil,
             valueText: "AC",
             accessibilityLabel: "Power adapter status"
+        )
+    }
+
+    private static func networkSpeedSnapshot(now: Date) -> CompactSystemStatusSnapshot {
+        guard let currentSample = readNetworkCounterSample(now: now) else {
+            previousNetworkSample = nil
+            return CompactSystemStatusSnapshot(
+                symbolName: "network",
+                symbolVariableValue: nil,
+                valueText: "--",
+                accessibilityLabel: "Network speed unavailable"
+            )
+        }
+
+        guard let previousSample = previousNetworkSample else {
+            previousNetworkSample = currentSample
+            return CompactSystemStatusSnapshot(
+                symbolName: "network",
+                symbolVariableValue: nil,
+                valueText: "--",
+                accessibilityLabel: "Collecting network speed"
+            )
+        }
+
+        previousNetworkSample = currentSample
+
+        let interval = currentSample.date.timeIntervalSince(previousSample.date)
+        guard interval > 0.05 else {
+            return CompactSystemStatusSnapshot(
+                symbolName: "network",
+                symbolVariableValue: nil,
+                valueText: "--",
+                accessibilityLabel: "Collecting network speed"
+            )
+        }
+
+        let inboundDelta = currentSample.inboundBytes > previousSample.inboundBytes
+            ? currentSample.inboundBytes - previousSample.inboundBytes
+            : 0
+        let outboundDelta = currentSample.outboundBytes > previousSample.outboundBytes
+            ? currentSample.outboundBytes - previousSample.outboundBytes
+            : 0
+
+        let inboundBytesPerSecond = Double(inboundDelta) / interval
+        let outboundBytesPerSecond = Double(outboundDelta) / interval
+        let totalBytesPerSecond = inboundBytesPerSecond + outboundBytesPerSecond
+
+        let display = formatBytesPerSecond(totalBytesPerSecond)
+        let inboundLabel = formatBytesPerSecond(inboundBytesPerSecond)
+        let outboundLabel = formatBytesPerSecond(outboundBytesPerSecond)
+
+        return CompactSystemStatusSnapshot(
+            symbolName: "network",
+            symbolVariableValue: nil,
+            valueText: display,
+            accessibilityLabel: "Network speed down \(inboundLabel), up \(outboundLabel)"
         )
     }
 
@@ -92,6 +148,7 @@ enum CompactSystemStatusProvider {
         guard loadedCount > 0 else {
             return CompactSystemStatusSnapshot(
                 symbolName: "cpu",
+                symbolVariableValue: nil,
                 valueText: "--",
                 accessibilityLabel: "CPU load unavailable"
             )
@@ -105,6 +162,7 @@ enum CompactSystemStatusProvider {
 
         return CompactSystemStatusSnapshot(
             symbolName: "cpu",
+            symbolVariableValue: nil,
             valueText: display,
             accessibilityLabel: "CPU load \(display)"
         )
@@ -123,6 +181,7 @@ enum CompactSystemStatusProvider {
         guard result == KERN_SUCCESS else {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
+                symbolVariableValue: nil,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -136,6 +195,7 @@ enum CompactSystemStatusProvider {
         guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
+                symbolVariableValue: nil,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -148,6 +208,7 @@ enum CompactSystemStatusProvider {
         guard total > 0 else {
             return CompactSystemStatusSnapshot(
                 symbolName: "memorychip",
+                symbolVariableValue: nil,
                 valueText: "--",
                 accessibilityLabel: "Memory usage unavailable"
             )
@@ -159,8 +220,73 @@ enum CompactSystemStatusProvider {
 
         return CompactSystemStatusSnapshot(
             symbolName: "memorychip",
+            symbolVariableValue: nil,
             valueText: display,
             accessibilityLabel: "Memory usage \(display)"
         )
     }
+
+    private static func readNetworkCounterSample(now: Date) -> NetworkCounterSample? {
+        var pointer: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&pointer) == 0, let first = pointer else {
+            return nil
+        }
+        defer {
+            freeifaddrs(pointer)
+        }
+
+        var inboundBytes: UInt64 = 0
+        var outboundBytes: UInt64 = 0
+
+        var current: UnsafeMutablePointer<ifaddrs>? = first
+        while let node = current {
+            let flags = Int32(node.pointee.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0
+            let isRunning = (flags & IFF_RUNNING) != 0
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+            guard isUp, isRunning, isLoopback == false else {
+                current = node.pointee.ifa_next
+                continue
+            }
+
+            if let interfaceData = node.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
+                inboundBytes += UInt64(interfaceData.pointee.ifi_ibytes)
+                outboundBytes += UInt64(interfaceData.pointee.ifi_obytes)
+            }
+
+            current = node.pointee.ifa_next
+        }
+
+        return NetworkCounterSample(
+            date: now,
+            inboundBytes: inboundBytes,
+            outboundBytes: outboundBytes
+        )
+    }
+
+    private static func formatBytesPerSecond(_ bytesPerSecond: Double) -> String {
+        var value = Swift.max(0, bytesPerSecond)
+        let units = ["B/s", "KB/s", "MB/s", "GB/s"]
+        var unitIndex = 0
+
+        while value >= 1024, unitIndex < units.count - 1 {
+            value /= 1024
+            unitIndex += 1
+        }
+
+        let formatted: String
+        if unitIndex == 0 || value >= 100 {
+            formatted = value.formatted(.number.precision(.fractionLength(0)))
+        } else {
+            formatted = value.formatted(.number.precision(.fractionLength(1)))
+        }
+
+        return "\(formatted)\(units[unitIndex])"
+    }
+}
+
+private struct NetworkCounterSample {
+    let date: Date
+    let inboundBytes: UInt64
+    let outboundBytes: UInt64
 }

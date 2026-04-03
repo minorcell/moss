@@ -15,7 +15,9 @@ final class AgentSessionModel {
     var modelName = "Unknown Model"
     var lastActivityAt: Date?
     var compactStatusOption: CompactSystemStatusOption = .defaultOption
+    var compactSideWidth: CGFloat = CompactNotchLayout.defaultSideWidth
     var compactStatusSymbolName = "clock"
+    var compactStatusSymbolVariableValue: Double?
     var compactStatusValueText = "--"
     var compactStatusAccessibilityLabel = "System status"
     var compactShowLeadingLogo = true
@@ -283,6 +285,9 @@ final class AgentSessionModel {
         }
 
         compactStatusOption = configuration?.compactStatus ?? .defaultOption
+        compactSideWidth = CompactNotchLayout.clampedSideWidth(
+            CGFloat(configuration?.compactSideWidth ?? Double(CompactNotchLayout.defaultSideWidth))
+        )
         compactShowLeadingLogo = configuration?.compactShowLeadingLogo ?? true
         compactShowStatusIcon = configuration?.compactShowStatusIcon ?? false
     }
@@ -290,6 +295,7 @@ final class AgentSessionModel {
     private func refreshCompactStatusSnapshot(now: Date = .now) {
         let snapshot = CompactSystemStatusProvider.snapshot(for: compactStatusOption, now: now)
         compactStatusSymbolName = snapshot.symbolName
+        compactStatusSymbolVariableValue = snapshot.symbolVariableValue
         compactStatusValueText = snapshot.valueText
         compactStatusAccessibilityLabel = snapshot.accessibilityLabel
     }

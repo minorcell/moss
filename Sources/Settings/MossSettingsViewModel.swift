@@ -92,6 +92,7 @@ final class MossSettingsViewModel {
     var envAPIKey = ""
     var modelID = ""
     var compactStatusOption: CompactSystemStatusOption = .defaultOption
+    var compactSideWidth = Double(CompactNotchLayout.defaultSideWidth)
     var compactShowLeadingLogo = true
     var compactShowStatusIcon = false
 
@@ -255,6 +256,7 @@ final class MossSettingsViewModel {
             currentProviderID: resolvedCurrentProviderID,
             providers: providerMap,
             compactStatus: compactStatusOption,
+            compactSideWidth: CompactNotchLayout.clampedSideWidth(compactSideWidth),
             compactShowLeadingLogo: compactShowLeadingLogo,
             compactShowStatusIcon: compactShowStatusIcon
         )
@@ -350,6 +352,7 @@ final class MossSettingsViewModel {
             providers = loadedProviders
             currentProviderID = configuration.currentProviderID
             compactStatusOption = configuration.compactStatus
+            compactSideWidth = CompactNotchLayout.clampedSideWidth(configuration.compactSideWidth)
             compactShowLeadingLogo = configuration.compactShowLeadingLogo
             compactShowStatusIcon = configuration.compactShowStatusIcon
 
@@ -369,6 +372,7 @@ final class MossSettingsViewModel {
             envAPIKey = ""
             modelID = ""
             compactStatusOption = .defaultOption
+            compactSideWidth = Double(CompactNotchLayout.defaultSideWidth)
             compactShowLeadingLogo = true
             compactShowStatusIcon = false
             setError("Failed to load configuration.")

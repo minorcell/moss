@@ -12,6 +12,7 @@ struct MossConfiguration: Sendable {
     let currentProviderID: String
     let providers: [String: ProviderConfiguration]
     let compactStatus: CompactSystemStatusOption
+    let compactSideWidth: Double
     let compactShowLeadingLogo: Bool
     let compactShowStatusIcon: Bool
 
@@ -32,6 +33,7 @@ struct MossConfiguration: Sendable {
             currentProviderID: provider.id,
             providers: [provider.id: provider],
             compactStatus: .defaultOption,
+            compactSideWidth: Double(CompactNotchLayout.defaultSideWidth),
             compactShowLeadingLogo: true,
             compactShowStatusIcon: false
         )
