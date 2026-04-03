@@ -13,16 +13,12 @@ struct ExpandedNotchView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let latestMessage = model.latestDisplayMessage,
                        latestMessage.rawText.trimmedNonEmpty != nil {
-                        ConversationMessageBubbleView(message: latestMessage)
+                        ConversationMessageBubbleView(
+                            message: latestMessage,
+                            isAssistantStreaming: model.isLoading && latestMessage.role == .assistant
+                        )
                     } else if model.isLoading == false {
-                        Text("Press Enter to send your prompt.")
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 10)
-                    }
-
-                    if model.isLoading {
-                        ThinkingIndicatorView()
-                            .padding(.horizontal, 6)
+                        ExpandedWelcomeView()
                     }
 
                     if let errorMessage = model.errorMessage {
