@@ -1,8 +1,8 @@
-# Notch Agent for macOS - 项目架构分析
+# moss for macOS - 项目架构分析
 
 ## 项目概述
 
-Notch Agent 是一个常驻在 MacBook 刘海区域的极简 AI Agent 应用。该应用使用现代 Swift 技术栈构建，采用 SwiftUI 作为 UI 框架，通过 DynamicNotchKit 实现刘海区域的交互，并集成了大语言模型 API 来提供智能对话功能。
+moss 是一个常驻在 MacBook 刘海区域的极简 AI Agent 应用。该应用使用现代 Swift 技术栈构建，采用 SwiftUI 作为 UI 框架，通过 DynamicNotchKit 实现刘海区域的交互，并集成了大语言模型 API 来提供智能对话功能。
 
 ## 技术栈
 
@@ -19,12 +19,12 @@ Notch Agent 是一个常驻在 MacBook 刘海区域的极简 AI Agent 应用。�
 ## 项目目录结构
 
 ```
-NotchAgent/
+moss/
 ├── Package.swift                    # Swift Package Manager 配置
 ├── Sources/                         # 源代码目录
 │   ├── App/                        # 应用入口与生命周期
 │   │   ├── AppDelegate.swift       # 应用代理，负责启动和清理
-│   │   └── NotchAgentApp.swift     # SwiftUI App 入口
+│   │   └── MossApp.swift     # SwiftUI App 入口
 │   ├── Notch/                      # 刘海控制与状态管理
 │   │   ├── NotchController.swift   # 刘海控制器，核心业务逻辑
 │   │   └── NotchPresentationState.swift # 刘海展示状态枚举
@@ -56,7 +56,7 @@ NotchAgent/
 │       ├── SessionJournal.swift    # 会话日志记录
 │       └── TOMLConfigurationStore.swift # TOML 配置存储
 ├── Tests/                          # 测试目录
-│   └── NotchAgentTests/           # 单元测试
+│   └── mossTests/           # 单元测试
 │       ├── ChatCompletionsResponseTests.swift
 │       ├── LLMRequestEncodingTests.swift
 │       ├── ResponsesAPIResponseTests.swift
@@ -91,20 +91,20 @@ graph TB
     B --> D[DynamicNotchKit]
     B --> E[NotchInteractionMonitor]
     B --> F[FunctionKeyLongPressDetector]
-    
+
     C --> G[LLMClient]
     C --> H[SessionJournal]
-    
+
     D --> I[ExpandedNotchView]
     D --> J[CompactLeadingView]
     D --> K[CompactTrailingView]
-    
+
     I --> L[ExpandedComposerView]
     I --> M[ConversationMessageBubbleView]
-    
+
     G --> N[ChatCompletions API]
     G --> O[Responses API]
-    
+
     H --> P[TOMLConfigurationStore]
 ```
 
@@ -123,11 +123,13 @@ graph TB
 ### 4. 事件处理架构
 
 #### 鼠标交互
+
 - `NotchInteractionMonitor` 监听全局和本地鼠标事件
 - 支持点击展开、外部点击收起
 - 自动收起机制 (680ms 延迟)
 
 #### 键盘交互
+
 - `FunctionKeyLongPressDetector` 检测 Fn 键长按 (350ms)
 - ESC 键收起面板
 - Enter 键发送消息
@@ -157,7 +159,7 @@ init(
 actor LLMClient {
     private let configuration: LLMConfiguration
     private let session: URLSession
-    
+
     func streamReply(messages: [ChatCompletionsMessageRequest], onDelta: @Sendable @escaping (String) async -> Void) async throws
 }
 ```
@@ -179,7 +181,7 @@ sequenceDiagram
     participant UI
     participant Model
     participant LLM
-    
+
     User->>UI: 输入文本
     UI->>Model: 更新 prompt
     User->>UI: 按 Enter
@@ -240,6 +242,7 @@ struct MossConfiguration: Sendable {
 ### 2. 会话日志
 
 `SessionJournal` 负责记录：
+
 - 对话历史
 - 请求/响应日志
 - 错误日志
@@ -366,4 +369,4 @@ DynamicNotchKit
 
 ## 总结
 
-Notch Agent 展示了现代 macOS 应用开发的最佳实践，采用了清晰的模块化架构、现代 Swift 特性，以及优秀的用户体验设计。项目结构合理，职责分离明确，具有良好的可维护性和扩展性。通过 DynamicNotchKit 的创新使用，为用户提供了独特的刘海区域 AI 交互体验。
+moss 展示了现代 macOS 应用开发的最佳实践，采用了清晰的模块化架构、现代 Swift 特性，以及优秀的用户体验设计。项目结构合理，职责分离明确，具有良好的可维护性和扩展性。通过 DynamicNotchKit 的创新使用，为用户提供了独特的刘海区域 AI 交互体验。

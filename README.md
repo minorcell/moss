@@ -1,4 +1,4 @@
-# Notch Agent for macOS
+# moss for macOS
 
 一个常驻在 MacBook 刘海区域的极简 AI Agent。
 
@@ -68,7 +68,7 @@ swift build
 ### 3）运行
 
 ```bash
-swift run NotchAgent
+swift run moss
 ```
 
 应用启动后不会弹主窗口，会以 accessory 形式常驻。
@@ -104,14 +104,14 @@ Sources/
   LLM/         # 模型配置、请求、响应解析
   Model/       # 会话状态模型
 Tests/
-  NotchAgentTests/
+  mossTests/
 ```
 
 ## 常见问题
 
 ### 1）提示未检测到 `LINKINGAI_API_KEY`
 
-先在当前终端执行 `export LINKINGAI_API_KEY=...`，再运行 `swift run NotchAgent`。
+先在当前终端执行 `export LINKINGAI_API_KEY=...`，再运行 `swift run moss`。
 
 ### 2）发送后报网关错误
 

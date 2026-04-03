@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotchAgent
+@testable import moss
 
 final class StreamingModelsTests: XCTestCase {
     func testResponsesStreamEventDecodesDelta() throws {

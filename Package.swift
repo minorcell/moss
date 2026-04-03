@@ -26,7 +26,7 @@ let package = Package(
         .testTarget(
             name: "mossTests",
             dependencies: ["moss"],
-            path: "Tests/NotchAgentTests"
+            path: "Tests/mossTests"
         ),
     ]
 )
