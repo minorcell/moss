@@ -9,10 +9,12 @@ final class SettingsWindowController: NSWindowController {
         self.viewModel = viewModel
 
         let rootView = MossSettingsView(viewModel: viewModel)
+            .environment(\.colorScheme, .dark)
         let hostingController = NSHostingController(rootView: rootView)
 
         let window = NSWindow(contentViewController: hostingController)
         window.title = "Moss Settings"
+        window.appearance = NSAppearance(named: .darkAqua)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified

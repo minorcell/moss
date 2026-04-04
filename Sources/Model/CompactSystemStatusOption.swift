@@ -38,7 +38,9 @@ enum CompactSystemStatusOption: String, CaseIterable, Identifiable, Sendable {
             return .seconds(5)
         case .networkSpeed:
             return .seconds(3)
-        case .cpuLoad, .memory:
+        case .cpuLoad:
+            return .seconds(3)
+        case .memory:
             return .seconds(3)
         }
     }

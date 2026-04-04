@@ -13,6 +13,7 @@ struct CompactSystemStatusSnapshot: Sendable {
 @MainActor
 enum CompactSystemStatusProvider {
     private static var previousNetworkSample: NetworkCounterSample?
+    private static var previousCPUSample: CPUTickSample?
 
     static func snapshot(for option: CompactSystemStatusOption, now: Date = .now) -> CompactSystemStatusSnapshot {
         switch option {
@@ -150,23 +151,58 @@ enum CompactSystemStatusProvider {
     }
 
     private static func cpuSnapshot() -> CompactSystemStatusSnapshot {
-        var loads = [Double](repeating: 0, count: 3)
-        let loadedCount = getloadavg(&loads, Int32(loads.count))
-
-        guard loadedCount > 0 else {
+        guard let currentSample = readCPUTickSample() else {
+            previousCPUSample = nil
             return CompactSystemStatusSnapshot(
                 symbolName: "cpu",
                 symbolVariableValue: nil,
                 isCharging: false,
                 valueText: "--",
-                accessibilityLabel: "CPU load unavailable"
+                accessibilityLabel: "CPU usage unavailable"
             )
         }
 
-        let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
-        let normalized = max(0, loads[0] / Double(processorCount))
-        let percent = Int((normalized * 100).rounded())
-        let displayPercent = max(0, min(percent, 999))
+        guard let previousSample = previousCPUSample else {
+            previousCPUSample = currentSample
+            return CompactSystemStatusSnapshot(
+                symbolName: "cpu",
+                symbolVariableValue: nil,
+                isCharging: false,
+                valueText: "--",
+                accessibilityLabel: "Collecting CPU usage"
+            )
+        }
+
+        previousCPUSample = currentSample
+
+        let userTicks = currentSample.userTicks > previousSample.userTicks
+            ? currentSample.userTicks - previousSample.userTicks
+            : 0
+        let systemTicks = currentSample.systemTicks > previousSample.systemTicks
+            ? currentSample.systemTicks - previousSample.systemTicks
+            : 0
+        let idleTicks = currentSample.idleTicks > previousSample.idleTicks
+            ? currentSample.idleTicks - previousSample.idleTicks
+            : 0
+        let niceTicks = currentSample.niceTicks > previousSample.niceTicks
+            ? currentSample.niceTicks - previousSample.niceTicks
+            : 0
+
+        let totalTicks = userTicks + systemTicks + idleTicks + niceTicks
+        guard totalTicks > 0 else {
+            return CompactSystemStatusSnapshot(
+                symbolName: "cpu",
+                symbolVariableValue: nil,
+                isCharging: false,
+                valueText: "--",
+                accessibilityLabel: "Collecting CPU usage"
+            )
+        }
+
+        let busyTicks = userTicks + systemTicks + niceTicks
+        let usage = Double(busyTicks) / Double(totalTicks)
+        let percent = Int((usage * 100).rounded())
+        let displayPercent = max(0, min(percent, 100))
         let display = "\(displayPercent)%"
 
         return CompactSystemStatusSnapshot(
@@ -174,7 +210,7 @@ enum CompactSystemStatusProvider {
             symbolVariableValue: nil,
             isCharging: false,
             valueText: display,
-            accessibilityLabel: "CPU load \(display)"
+            accessibilityLabel: "CPU usage \(display)"
         )
     }
 
@@ -198,8 +234,8 @@ enum CompactSystemStatusProvider {
             )
         }
 
-        let usedPages = UInt64(stats.active_count) +
-            UInt64(stats.inactive_count) +
+        let activePages = UInt64(max(Int64(stats.active_count) - Int64(stats.speculative_count), 0))
+        let usedPages = activePages +
             UInt64(stats.wire_count) +
             UInt64(stats.compressor_page_count)
         var pageSize: vm_size_t = 0
@@ -237,6 +273,30 @@ enum CompactSystemStatusProvider {
             isCharging: false,
             valueText: display,
             accessibilityLabel: "Memory usage \(display)"
+        )
+    }
+
+    private static func readCPUTickSample() -> CPUTickSample? {
+        var cpuInfo = host_cpu_load_info_data_t()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<host_cpu_load_info_data_t>.size / MemoryLayout<integer_t>.size
+        )
+
+        let result = withUnsafeMutablePointer(to: &cpuInfo) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, rebound, &count)
+            }
+        }
+
+        guard result == KERN_SUCCESS else {
+            return nil
+        }
+
+        return CPUTickSample(
+            userTicks: UInt64(cpuInfo.cpu_ticks.0),
+            systemTicks: UInt64(cpuInfo.cpu_ticks.1),
+            idleTicks: UInt64(cpuInfo.cpu_ticks.2),
+            niceTicks: UInt64(cpuInfo.cpu_ticks.3)
         )
     }
 
@@ -316,4 +376,11 @@ private struct NetworkCounterSample {
     let date: Date
     let inboundBytes: UInt64
     let outboundBytes: UInt64
+}
+
+private struct CPUTickSample {
+    let userTicks: UInt64
+    let systemTicks: UInt64
+    let idleTicks: UInt64
+    let niceTicks: UInt64
 }
