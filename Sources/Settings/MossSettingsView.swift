@@ -105,60 +105,64 @@ struct MossSettingsView: View {
             .background(.white.opacity(0.06))
             .clipShape(.rect(cornerRadius: 16))
 
-            VStack(alignment: .leading, spacing: 14) {
-                if viewModel.selectedProvider != nil {
-                    HStack {
-                        Text("Provider Details")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                        Spacer(minLength: 0)
-                        if viewModel.isSelectedProviderCurrent {
-                            Label("Current", systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.78))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if viewModel.selectedProvider != nil {
+                        HStack {
+                            Text("Provider Details")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                            Spacer(minLength: 0)
+                            if viewModel.isSelectedProviderCurrent {
+                                Label("Current", systemImage: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.78))
+                            }
                         }
+
+                        SettingField(title: "Name", text: $viewModel.providerName, placeholder: "OpenAI-Compatible")
+                        SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.deepseek.com/v1")
+                        SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "DEEPSEEK_API_KEY")
+                        SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "deepseek-chat")
+
+                        HStack(spacing: 10) {
+                            Button(
+                                viewModel.isSelectedProviderCurrent ? "Current Provider" : "Set Current",
+                                systemImage: viewModel.isSelectedProviderCurrent ? "checkmark.circle.fill" : "checkmark.circle"
+                            ) {
+                                viewModel.setSelectedAsCurrentProvider()
+                            }
+                            .buttonStyle(SettingsButtonStyle())
+                            .disabled(viewModel.selectedProvider == nil || viewModel.isSelectedProviderCurrent)
+
+                            Button("Remove", systemImage: "trash") {
+                                viewModel.removeSelectedProvider()
+                            }
+                            .buttonStyle(SettingsButtonStyle())
+                            .disabled(viewModel.canRemoveProvider == false)
+
+                            Spacer(minLength: 0)
+
+                            Button("Reload", systemImage: "arrow.clockwise") {
+                                viewModel.reloadAll()
+                            }
+                            .buttonStyle(SettingsButtonStyle())
+
+                            Button("Save", systemImage: viewModel.saveButtonSymbolName) {
+                                viewModel.saveConfiguration()
+                            }
+                            .buttonStyle(SettingsButtonStyle(prominence: .prominent))
+                        }
+                    } else {
+                        Text("Add a provider to begin.")
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                     }
-
-                    SettingField(title: "Name", text: $viewModel.providerName, placeholder: "OpenAI-Compatible")
-                    SettingField(title: "Base URL", text: $viewModel.baseURL, placeholder: "https://api.deepseek.com/v1")
-                    SettingField(title: "API Key Env Var", text: $viewModel.envAPIKey, placeholder: "DEEPSEEK_API_KEY")
-                    SettingField(title: "Model ID", text: $viewModel.modelID, placeholder: "deepseek-chat")
-
-                    HStack(spacing: 10) {
-                        Button(
-                            viewModel.isSelectedProviderCurrent ? "Current Provider" : "Set Current",
-                            systemImage: viewModel.isSelectedProviderCurrent ? "checkmark.circle.fill" : "checkmark.circle"
-                        ) {
-                            viewModel.setSelectedAsCurrentProvider()
-                        }
-                        .buttonStyle(SettingsButtonStyle())
-                        .disabled(viewModel.selectedProvider == nil || viewModel.isSelectedProviderCurrent)
-
-                        Button("Remove", systemImage: "trash") {
-                            viewModel.removeSelectedProvider()
-                        }
-                        .buttonStyle(SettingsButtonStyle())
-                        .disabled(viewModel.canRemoveProvider == false)
-
-                        Spacer(minLength: 0)
-
-                        Button("Reload", systemImage: "arrow.clockwise") {
-                            viewModel.reloadAll()
-                        }
-                        .buttonStyle(SettingsButtonStyle())
-
-                        Button("Save", systemImage: viewModel.saveButtonSymbolName) {
-                            viewModel.saveConfiguration()
-                        }
-                        .buttonStyle(SettingsButtonStyle(prominence: .prominent))
-                    }
-                } else {
-                    Text("Add a provider to begin.")
-                        .foregroundStyle(.white.opacity(0.7))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(18)
             }
-            .padding(18)
+            .scrollIndicators(.visible)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(.white.opacity(0.06))
             .clipShape(.rect(cornerRadius: 16))
@@ -166,43 +170,47 @@ struct MossSettingsView: View {
     }
 
     private var appearanceSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Compact Notch")
-                .font(.headline)
-                .foregroundStyle(.white)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Compact Notch")
+                    .font(.headline)
+                    .foregroundStyle(.white)
 
-            compactStatusPicker
-            compactWidthControl
-            keyboardTriggerModePicker
-            keyboardTriggerTimingPicker
+                compactStatusPicker
+                compactWidthControl
+                keyboardTriggerModePicker
+                keyboardTriggerTimingPicker
 
-            appearanceToggle(
-                title: "Show Left Logo",
-                subtitle: "Display the logo on the compact leading side.",
-                isOn: $viewModel.compactShowLeadingLogo
-            )
+                appearanceToggle(
+                    title: "Show Left Logo",
+                    subtitle: "Display the logo on the compact leading side.",
+                    isOn: $viewModel.compactShowLeadingLogo
+                )
 
-            appearanceToggle(
-                title: "Show Status Icon",
-                subtitle: "Display icon before compact status text on the right side.",
-                isOn: $viewModel.compactShowStatusIcon
-            )
+                appearanceToggle(
+                    title: "Show Status Icon",
+                    subtitle: "Display icon before compact status text on the right side.",
+                    isOn: $viewModel.compactShowStatusIcon
+                )
 
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
 
-                Button("Reload", systemImage: "arrow.clockwise") {
-                    viewModel.reloadAll()
+                    Button("Reload", systemImage: "arrow.clockwise") {
+                        viewModel.reloadAll()
+                    }
+                    .buttonStyle(SettingsButtonStyle())
+
+                    Button("Save", systemImage: viewModel.saveButtonSymbolName) {
+                        viewModel.saveConfiguration()
+                    }
+                    .buttonStyle(SettingsButtonStyle(prominence: .prominent))
                 }
-                .buttonStyle(SettingsButtonStyle())
-
-                Button("Save", systemImage: viewModel.saveButtonSymbolName) {
-                    viewModel.saveConfiguration()
-                }
-                .buttonStyle(SettingsButtonStyle(prominence: .prominent))
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(18)
         }
-        .padding(18)
+        .scrollIndicators(.visible)
         .background(.white.opacity(0.06))
         .clipShape(.rect(cornerRadius: 18))
     }
