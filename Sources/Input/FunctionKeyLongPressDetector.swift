@@ -2,16 +2,22 @@ import AppKit
 
 @MainActor
 final class FunctionKeyLongPressDetector {
+    private let triggerMode: KeyboardTriggerMode
     private let triggerDuration: Duration
     private let onLongPress: () -> Void
 
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var pendingTask: Task<Void, Never>?
-    private var isFunctionPressed = false
+    private var isTriggerPressed = false
     private var didTriggerCurrentPress = false
 
-    init(triggerDuration: Duration, onLongPress: @escaping () -> Void) {
+    init(
+        triggerMode: KeyboardTriggerMode,
+        triggerDuration: Duration,
+        onLongPress: @escaping () -> Void
+    ) {
+        self.triggerMode = triggerMode
         self.triggerDuration = triggerDuration
         self.onLongPress = onLongPress
     }
@@ -44,15 +50,15 @@ final class FunctionKeyLongPressDetector {
 
         pendingTask?.cancel()
         pendingTask = nil
-        isFunctionPressed = false
+        isTriggerPressed = false
         didTriggerCurrentPress = false
     }
 
     private func handle(event: NSEvent) {
-        let isPressed = event.modifierFlags.contains(.function)
+        let isPressed = isTriggerPressedInEvent(event)
 
-        guard isPressed != isFunctionPressed else { return }
-        isFunctionPressed = isPressed
+        guard isPressed != isTriggerPressed else { return }
+        isTriggerPressed = isPressed
 
         if isPressed {
             startTrackingCurrentPress()
@@ -66,15 +72,34 @@ final class FunctionKeyLongPressDetector {
         pendingTask?.cancel()
         didTriggerCurrentPress = false
 
+        if triggerDuration == .zero {
+            didTriggerCurrentPress = true
+            onLongPress()
+            return
+        }
+
         pendingTask = Task { [weak self] in
             guard let self else { return }
 
             try? await Task.sleep(for: triggerDuration)
             guard Task.isCancelled == false else { return }
-            guard self.isFunctionPressed, self.didTriggerCurrentPress == false else { return }
+            guard self.isTriggerPressed, self.didTriggerCurrentPress == false else { return }
 
             self.didTriggerCurrentPress = true
             self.onLongPress()
+        }
+    }
+
+    private func isTriggerPressedInEvent(_ event: NSEvent) -> Bool {
+        switch triggerMode {
+        case .disabled:
+            return false
+        case .functionKey:
+            return event.modifierFlags.contains(.function)
+        case .optionKey:
+            return event.modifierFlags.contains(.option)
+        case .controlKey:
+            return event.modifierFlags.contains(.control)
         }
     }
 }

@@ -23,6 +23,8 @@ final class AgentSessionModel {
     var compactStatusAccessibilityLabel = "System status"
     var compactShowLeadingLogo = true
     var compactShowStatusIcon = false
+    var keyboardTriggerMode: KeyboardTriggerMode = .defaultOption
+    var keyboardTriggerTiming: KeyboardTriggerTiming = .defaultOption
 
     private var client: LLMClient?
     private let journal: SessionJournal?
@@ -291,6 +293,8 @@ final class AgentSessionModel {
         )
         compactShowLeadingLogo = configuration?.compactShowLeadingLogo ?? true
         compactShowStatusIcon = configuration?.compactShowStatusIcon ?? false
+        keyboardTriggerMode = configuration?.keyboardTriggerMode ?? .defaultOption
+        keyboardTriggerTiming = configuration?.keyboardTriggerTiming ?? .defaultOption
     }
 
     private func refreshCompactStatusSnapshot(now: Date = .now) {

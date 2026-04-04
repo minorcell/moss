@@ -173,6 +173,8 @@ struct MossSettingsView: View {
 
             compactStatusPicker
             compactWidthControl
+            keyboardTriggerModePicker
+            keyboardTriggerTimingPicker
 
             appearanceToggle(
                 title: "Show Left Logo",
@@ -327,6 +329,49 @@ struct MossSettingsView: View {
                 step: 1
             )
             .tint(.white.opacity(0.82))
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(.white.opacity(0.08))
+        .clipShape(.rect(cornerRadius: 12))
+    }
+
+    private var keyboardTriggerModePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Keyboard Trigger")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.66))
+
+            Picker("Keyboard Trigger", selection: $viewModel.keyboardTriggerMode) {
+                ForEach(KeyboardTriggerMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tint(.white.opacity(0.9))
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .background(.white.opacity(0.08))
+            .clipShape(.rect(cornerRadius: 12))
+        }
+    }
+
+    private var keyboardTriggerTimingPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Trigger Hold Duration")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.66))
+
+            Picker("Trigger Hold Duration", selection: $viewModel.keyboardTriggerTiming) {
+                ForEach(KeyboardTriggerTiming.allCases) { timing in
+                    Text(timing.displayName).tag(timing)
+                }
+            }
+            .pickerStyle(.segmented)
+            .tint(.white.opacity(0.85))
+            .disabled(viewModel.keyboardTriggerMode == .disabled)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)

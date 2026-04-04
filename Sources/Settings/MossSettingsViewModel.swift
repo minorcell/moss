@@ -96,6 +96,8 @@ final class MossSettingsViewModel {
     var compactSideWidth = Double(CompactNotchLayout.defaultSideWidth)
     var compactShowLeadingLogo = true
     var compactShowStatusIcon = false
+    var keyboardTriggerMode: KeyboardTriggerMode = .defaultOption
+    var keyboardTriggerTiming: KeyboardTriggerTiming = .defaultOption
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
@@ -261,7 +263,9 @@ final class MossSettingsViewModel {
             compactStatus: compactStatusOption,
             compactSideWidth: CompactNotchLayout.clampedSideWidth(compactSideWidth),
             compactShowLeadingLogo: compactShowLeadingLogo,
-            compactShowStatusIcon: compactShowStatusIcon
+            compactShowStatusIcon: compactShowStatusIcon,
+            keyboardTriggerMode: keyboardTriggerMode,
+            keyboardTriggerTiming: keyboardTriggerTiming
         )
 
         do {
@@ -363,6 +367,8 @@ final class MossSettingsViewModel {
             compactSideWidth = CompactNotchLayout.clampedSideWidth(configuration.compactSideWidth)
             compactShowLeadingLogo = configuration.compactShowLeadingLogo
             compactShowStatusIcon = configuration.compactShowStatusIcon
+            keyboardTriggerMode = configuration.keyboardTriggerMode
+            keyboardTriggerTiming = configuration.keyboardTriggerTiming
 
             if providers.contains(where: { $0.id == currentProviderID }) {
                 selectedProviderID = currentProviderID
@@ -383,6 +389,8 @@ final class MossSettingsViewModel {
             compactSideWidth = Double(CompactNotchLayout.defaultSideWidth)
             compactShowLeadingLogo = true
             compactShowStatusIcon = false
+            keyboardTriggerMode = .defaultOption
+            keyboardTriggerTiming = .defaultOption
             setError("Failed to load configuration.")
         }
     }

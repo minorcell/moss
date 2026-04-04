@@ -15,6 +15,8 @@ struct MossConfiguration: Sendable {
     let compactSideWidth: Double
     let compactShowLeadingLogo: Bool
     let compactShowStatusIcon: Bool
+    let keyboardTriggerMode: KeyboardTriggerMode
+    let keyboardTriggerTiming: KeyboardTriggerTiming
 
     var currentProvider: ProviderConfiguration? {
         providers[currentProviderID]
@@ -35,7 +37,9 @@ struct MossConfiguration: Sendable {
             compactStatus: .defaultOption,
             compactSideWidth: Double(CompactNotchLayout.defaultSideWidth),
             compactShowLeadingLogo: true,
-            compactShowStatusIcon: false
+            compactShowStatusIcon: false,
+            keyboardTriggerMode: .defaultOption,
+            keyboardTriggerTiming: .defaultOption
         )
     }
 }

@@ -29,6 +29,7 @@ struct CompactTrailingView: View {
         }
         .buttonStyle(.plain)
         .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
+        .environment(\.colorScheme, .dark)
         .accessibilityLabel(model.compactStatusAccessibilityLabel)
     }
 

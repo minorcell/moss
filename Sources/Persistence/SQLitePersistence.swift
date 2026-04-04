@@ -174,6 +174,8 @@ enum SQLitePersistence {
                 compact_side_width REAL NOT NULL,
                 compact_show_leading_logo INTEGER NOT NULL,
                 compact_show_status_icon INTEGER NOT NULL,
+                keyboard_trigger_mode TEXT NOT NULL DEFAULT 'function_key',
+                keyboard_trigger_timing TEXT NOT NULL DEFAULT 'default',
                 updated_at TEXT NOT NULL
             );
             """,
@@ -211,6 +213,64 @@ enum SQLitePersistence {
 
         for statement in statements {
             try execute(db: db, sql: statement)
+        }
+
+        try ensureConfigurationColumns(db: db)
+    }
+
+    private static func ensureConfigurationColumns(db: OpaquePointer) throws {
+        try ensureColumnExists(
+            db: db,
+            table: "configuration",
+            column: "keyboard_trigger_mode",
+            definition: "TEXT NOT NULL DEFAULT 'function_key'"
+        )
+        try ensureColumnExists(
+            db: db,
+            table: "configuration",
+            column: "keyboard_trigger_timing",
+            definition: "TEXT NOT NULL DEFAULT 'default'"
+        )
+    }
+
+    private static func ensureColumnExists(
+        db: OpaquePointer,
+        table: String,
+        column: String,
+        definition: String
+    ) throws {
+        guard try tableHasColumn(db: db, table: table, column: column) == false else {
+            return
+        }
+
+        try execute(
+            db: db,
+            sql: "ALTER TABLE \(table) ADD COLUMN \(column) \(definition);"
+        )
+    }
+
+    private static func tableHasColumn(
+        db: OpaquePointer,
+        table: String,
+        column: String
+    ) throws -> Bool {
+        let statement = try prepare(db: db, sql: "PRAGMA table_info(\(table));")
+        defer { sqlite3_finalize(statement) }
+
+        while true {
+            let stepResult = sqlite3_step(statement)
+            if stepResult == SQLITE_DONE {
+                return false
+            }
+
+            guard stepResult == SQLITE_ROW else {
+                throw SQLitePersistenceError.step(databaseErrorMessage(db))
+            }
+
+            let name = requiredText(from: statement, at: 1)
+            if name == column {
+                return true
+            }
         }
     }
 }

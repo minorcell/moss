@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let settingsViewModel = MossSettingsViewModel { [weak self] in
             self?.sessionModel.reloadConfiguration()
+            self?.notchController?.reloadConfiguration()
         }
         let settingsWindowController = SettingsWindowController(viewModel: settingsViewModel)
         self.settingsWindowController = settingsWindowController

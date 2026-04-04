@@ -32,14 +32,13 @@ struct ExpandedNotchView: View {
             .scrollIndicators(.hidden)
             .frame(minHeight: 120, maxHeight: 190)
 
-            if model.isLoading == false {
-                ExpandedComposerView(
-                    model: model,
-                    onSend: onSend,
-                    focusBinding: $isInputFocused
-                )
-            }
+            ExpandedComposerView(
+                model: model,
+                onSend: onSend,
+                focusBinding: $isInputFocused
+            )
         }
+        .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .padding(.top, 24)
         .padding(.bottom, 6)
@@ -47,6 +46,7 @@ struct ExpandedNotchView: View {
         .background(.black)
         .clipShape(.rect(cornerRadius: 24))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+        .environment(\.colorScheme, .dark)
         .overlay(alignment: .top) {
             ExpandedNotchHeaderView(model: model)
                 .padding(.horizontal, 14)

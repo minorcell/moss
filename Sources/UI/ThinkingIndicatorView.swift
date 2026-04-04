@@ -20,7 +20,7 @@ struct ThinkingIndicatorView: View {
                     )
 
                 Text("Thinking\(dots)")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.72))
                     .bold()
             }
             .onAppear {

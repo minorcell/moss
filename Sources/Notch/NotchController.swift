@@ -69,6 +69,10 @@ final class NotchController {
         handleExpandAndFocus()
     }
 
+    func reloadConfiguration() {
+        installKeyboardTriggerMonitor()
+    }
+
     private func installEventMonitors() {
         interactionMonitor = NotchInteractionMonitor(
             windowProvider: { [weak self] in
@@ -89,8 +93,20 @@ final class NotchController {
         )
         interactionMonitor?.start()
 
+        installKeyboardTriggerMonitor()
+    }
+
+    private func installKeyboardTriggerMonitor() {
+        functionKeyDetector?.stop()
+        functionKeyDetector = nil
+
+        guard sessionModel.keyboardTriggerMode != .disabled else {
+            return
+        }
+
         functionKeyDetector = FunctionKeyLongPressDetector(
-            triggerDuration: .milliseconds(350),
+            triggerMode: sessionModel.keyboardTriggerMode,
+            triggerDuration: sessionModel.keyboardTriggerTiming.triggerDuration,
             onLongPress: { [weak self] in
                 self?.handleExpandAndFocus()
             }
@@ -123,6 +139,7 @@ final class NotchController {
             presentationState = .expanded
         }
 
+        applyDarkAppearanceToNotchWindow()
         NSApp.activate(ignoringOtherApps: true)
         notch.windowController?.window?.makeKeyAndOrderFront(nil)
         sessionModel.requestInputFocus()
@@ -133,5 +150,10 @@ final class NotchController {
 
         await notch.compact()
         presentationState = .compact
+        applyDarkAppearanceToNotchWindow()
+    }
+
+    private func applyDarkAppearanceToNotchWindow() {
+        notch.windowController?.window?.appearance = NSAppearance(named: .darkAqua)
     }
 }

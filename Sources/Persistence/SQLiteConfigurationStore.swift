@@ -29,7 +29,9 @@ struct SQLiteConfigurationStore {
                compact_status,
                compact_side_width,
                compact_show_leading_logo,
-               compact_show_status_icon
+               compact_show_status_icon,
+               keyboard_trigger_mode,
+               keyboard_trigger_timing
         FROM configuration
         WHERE id = 1
         LIMIT 1;
@@ -56,6 +58,8 @@ struct SQLiteConfigurationStore {
         let compactSideWidth = CompactNotchLayout.clampedSideWidth(sqlite3_column_double(statement, 2))
         let compactShowLeadingLogo = sqlite3_column_int(statement, 3) != 0
         let compactShowStatusIcon = sqlite3_column_int(statement, 4) != 0
+        let keyboardTriggerModeRaw = SQLitePersistence.requiredText(from: statement, at: 5)
+        let keyboardTriggerTimingRaw = SQLitePersistence.requiredText(from: statement, at: 6)
 
         return MossConfiguration(
             currentProviderID: currentProviderID,
@@ -63,7 +67,9 @@ struct SQLiteConfigurationStore {
             compactStatus: CompactSystemStatusOption(rawValue: compactStatusRaw) ?? .defaultOption,
             compactSideWidth: compactSideWidth,
             compactShowLeadingLogo: compactShowLeadingLogo,
-            compactShowStatusIcon: compactShowStatusIcon
+            compactShowStatusIcon: compactShowStatusIcon,
+            keyboardTriggerMode: KeyboardTriggerMode(rawValue: keyboardTriggerModeRaw) ?? .defaultOption,
+            keyboardTriggerTiming: KeyboardTriggerTiming(rawValue: keyboardTriggerTimingRaw) ?? .defaultOption
         )
     }
 
@@ -161,15 +167,19 @@ struct SQLiteConfigurationStore {
             compact_side_width,
             compact_show_leading_logo,
             compact_show_status_icon,
+            keyboard_trigger_mode,
+            keyboard_trigger_timing,
             updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             current_provider_id = excluded.current_provider_id,
             compact_status = excluded.compact_status,
             compact_side_width = excluded.compact_side_width,
             compact_show_leading_logo = excluded.compact_show_leading_logo,
             compact_show_status_icon = excluded.compact_show_status_icon,
+            keyboard_trigger_mode = excluded.keyboard_trigger_mode,
+            keyboard_trigger_timing = excluded.keyboard_trigger_timing,
             updated_at = excluded.updated_at;
         """
 
@@ -181,7 +191,9 @@ struct SQLiteConfigurationStore {
         try SQLitePersistence.bindDouble(configuration.compactSideWidth, at: 3, to: statement, db: db)
         try SQLitePersistence.bindInt(configuration.compactShowLeadingLogo ? 1 : 0, at: 4, to: statement, db: db)
         try SQLitePersistence.bindInt(configuration.compactShowStatusIcon ? 1 : 0, at: 5, to: statement, db: db)
-        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 6, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.keyboardTriggerMode.rawValue, at: 6, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.keyboardTriggerTiming.rawValue, at: 7, to: statement, db: db)
+        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 8, to: statement, db: db)
         try SQLitePersistence.stepDone(statement: statement, db: db)
     }
 }
