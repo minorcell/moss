@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 enum MossLogoAsset {
     private static let resourceName = "logo"
 
