@@ -84,94 +84,26 @@ final class NotchInteractionMonitor {
     }
 
     func stop() {
-        if let localMouseMonitor {
-            NSEvent.removeMonitor(localMouseMonitor)
-            self.localMouseMonitor = nil
-        }
-
-        if let globalMouseMonitor {
-            NSEvent.removeMonitor(globalMouseMonitor)
-            self.globalMouseMonitor = nil
-        }
-
-        if let localKeyMonitor {
-            NSEvent.removeMonitor(localKeyMonitor)
-            self.localKeyMonitor = nil
-        }
-
-        if let localPointerMonitor {
-            NSEvent.removeMonitor(localPointerMonitor)
-            self.localPointerMonitor = nil
-        }
-
-        if let globalPointerMonitor {
-            NSEvent.removeMonitor(globalPointerMonitor)
-            self.globalPointerMonitor = nil
-        }
-
-        if let resignActiveObserver {
-            NotificationCenter.default.removeObserver(resignActiveObserver)
-            self.resignActiveObserver = nil
-        }
+        removeEventMonitor(&localMouseMonitor)
+        removeEventMonitor(&globalMouseMonitor)
+        removeEventMonitor(&localKeyMonitor)
+        removeEventMonitor(&localPointerMonitor)
+        removeEventMonitor(&globalPointerMonitor)
+        removeResignActiveObserver()
 
         cancelPendingAutoCollapse()
     }
 
     func evaluateAutoCollapse() {
-        guard isExpandedProvider() else {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        guard shouldPreventAutoCollapse() == false else {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        guard let window = windowProvider(), window.isVisible else {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        if window.frame.contains(NSEvent.mouseLocation) {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        scheduleAutoCollapse()
+        updateAutoCollapseState(cancelWhenNotExpanded: true)
     }
 
     private func handleMouseInteraction() {
-        guard isExpandedProvider() else { return }
-        guard let window = windowProvider(), window.isVisible else { return }
-
-        let mouseLocation = NSEvent.mouseLocation
-        if window.frame.contains(mouseLocation) {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        scheduleAutoCollapse()
+        updateAutoCollapseState(cancelWhenNotExpanded: false)
     }
 
     private func handlePointerMovement() {
-        guard isExpandedProvider() else {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        guard let window = windowProvider(), window.isVisible else {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        let mouseLocation = NSEvent.mouseLocation
-        if window.frame.contains(mouseLocation) {
-            cancelPendingAutoCollapse()
-            return
-        }
-
-        scheduleAutoCollapse()
+        updateAutoCollapseState(cancelWhenNotExpanded: true)
     }
 
     private func scheduleAutoCollapse() {
@@ -205,5 +137,49 @@ final class NotchInteractionMonitor {
     private func handleAppResignedActive() {
         guard isExpandedProvider() else { return }
         scheduleAutoCollapse()
+    }
+
+    private func updateAutoCollapseState(cancelWhenNotExpanded: Bool) {
+        guard isExpandedProvider() else {
+            if cancelWhenNotExpanded {
+                cancelPendingAutoCollapse()
+            }
+            return
+        }
+
+        guard shouldPreventAutoCollapse() == false else {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        guard let window = windowProvider(), window.isVisible else {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        if window.frame.contains(NSEvent.mouseLocation) {
+            cancelPendingAutoCollapse()
+            return
+        }
+
+        scheduleAutoCollapse()
+    }
+
+    private func removeEventMonitor(_ monitor: inout Any?) {
+        guard let existingMonitor = monitor else {
+            return
+        }
+
+        NSEvent.removeMonitor(existingMonitor)
+        monitor = nil
+    }
+
+    private func removeResignActiveObserver() {
+        guard let resignActiveObserver else {
+            return
+        }
+
+        NotificationCenter.default.removeObserver(resignActiveObserver)
+        self.resignActiveObserver = nil
     }
 }

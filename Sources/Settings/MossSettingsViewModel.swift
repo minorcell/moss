@@ -215,67 +215,16 @@ final class MossSettingsViewModel {
 
     func saveConfiguration() {
         persistSelectionEdits()
-
-        guard providers.isEmpty == false else {
-            setError("At least one provider is required.")
+        guard validateProvidersForSave() else {
             return
         }
 
-        for provider in providers {
-            if provider.name.trimmedNonEmpty == nil ||
-                provider.baseURL.trimmedNonEmpty == nil ||
-                provider.envAPIKey.trimmedNonEmpty == nil ||
-                provider.modelID.trimmedNonEmpty == nil {
-                setError("All fields must be filled for every provider.")
-                return
-            }
-        }
-
-        let resolvedCurrentProviderID: String
-        if providers.contains(where: { $0.id == currentProviderID }) {
-            resolvedCurrentProviderID = currentProviderID
-        } else if let firstProviderID = providers.first?.id {
-            resolvedCurrentProviderID = firstProviderID
-            currentProviderID = firstProviderID
-        } else {
-            setError("At least one provider is required.")
+        guard let resolvedCurrentProviderID = resolveCurrentProviderIDForSave() else {
             return
         }
 
-        let providerMap = Dictionary(
-            uniqueKeysWithValues: providers.map { provider in
-                (
-                    provider.id,
-                    ProviderConfiguration(
-                        id: provider.id,
-                        name: provider.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                        baseURL: provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines),
-                        envAPIKey: provider.envAPIKey.trimmingCharacters(in: .whitespacesAndNewlines),
-                        modelID: provider.modelID.trimmingCharacters(in: .whitespacesAndNewlines)
-                    )
-                )
-            }
-        )
-
-        let configuration = MossConfiguration(
-            currentProviderID: resolvedCurrentProviderID,
-            providers: providerMap,
-            compactStatus: compactStatusOption,
-            compactSideWidth: CompactNotchLayout.clampedSideWidth(compactSideWidth),
-            compactShowLeadingLogo: compactShowLeadingLogo,
-            compactShowStatusIcon: compactShowStatusIcon,
-            keyboardTriggerMode: keyboardTriggerMode,
-            keyboardTriggerTiming: keyboardTriggerTiming
-        )
-
-        do {
-            try configurationStore.save(configuration)
-            operationStatus = .success
-            operationHint = "Configuration saved."
-            onConfigurationSaved()
-        } catch {
-            setError("Failed to save configuration.")
-        }
+        let configuration = makeConfiguration(currentProviderID: resolvedCurrentProviderID)
+        save(configuration: configuration)
     }
 
     func reloadSessions() {
@@ -343,6 +292,80 @@ final class MossSettingsViewModel {
             } catch {
                 setError("Failed to reveal storage database.")
             }
+        }
+    }
+
+    private func validateProvidersForSave() -> Bool {
+        guard providers.isEmpty == false else {
+            setError("At least one provider is required.")
+            return false
+        }
+
+        for provider in providers {
+            if provider.name.trimmedNonEmpty == nil ||
+                provider.baseURL.trimmedNonEmpty == nil ||
+                provider.envAPIKey.trimmedNonEmpty == nil ||
+                provider.modelID.trimmedNonEmpty == nil {
+                setError("All fields must be filled for every provider.")
+                return false
+            }
+        }
+
+        return true
+    }
+
+    private func resolveCurrentProviderIDForSave() -> String? {
+        if providers.contains(where: { $0.id == currentProviderID }) {
+            return currentProviderID
+        }
+
+        guard let firstProviderID = providers.first?.id else {
+            setError("At least one provider is required.")
+            return nil
+        }
+
+        currentProviderID = firstProviderID
+        return firstProviderID
+    }
+
+    private func makeConfiguration(currentProviderID: String) -> MossConfiguration {
+        MossConfiguration(
+            currentProviderID: currentProviderID,
+            providers: makeProviderMap(),
+            compactStatus: compactStatusOption,
+            compactSideWidth: CompactNotchLayout.clampedSideWidth(compactSideWidth),
+            compactShowLeadingLogo: compactShowLeadingLogo,
+            compactShowStatusIcon: compactShowStatusIcon,
+            keyboardTriggerMode: keyboardTriggerMode,
+            keyboardTriggerTiming: keyboardTriggerTiming
+        )
+    }
+
+    private func makeProviderMap() -> [String: ProviderConfiguration] {
+        Dictionary(
+            uniqueKeysWithValues: providers.map { provider in
+                (
+                    provider.id,
+                    ProviderConfiguration(
+                        id: provider.id,
+                        name: provider.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                        baseURL: provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines),
+                        envAPIKey: provider.envAPIKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                        modelID: provider.modelID.trimmingCharacters(in: .whitespacesAndNewlines)
+                    )
+                )
+            }
+        )
+    }
+
+    private func save(configuration: MossConfiguration) {
+        do {
+            try configurationStore.save(configuration)
+            operationStatus = .success
+            operationHint = "Configuration saved."
+            onConfigurationSaved()
+        } catch {
+            setError("Failed to save configuration.")
         }
     }
 

@@ -179,11 +179,7 @@ final class AgentSessionModel {
             return
         }
 
-        appendDisplayMessage(role: .user, text: cleanPrompt)
-
-        let userMessage = ChatCompletionsMessageRequest(role: "user", content: cleanPrompt)
-        conversationMessages.append(userMessage)
-        await journal?.logConversationMessage(role: "user", content: cleanPrompt)
+        await recordUserMessage(cleanPrompt)
 
         isLoading = true
         errorMessage = nil
@@ -195,27 +191,52 @@ final class AgentSessionModel {
         let assistantMessageID = appendDisplayMessage(role: .assistant, text: "")
 
         do {
-            try await client.streamReply(messages: conversationMessages) { [weak self] delta in
-                await self?.appendAssistantDelta(delta, messageID: assistantMessageID)
-            }
-
-            guard let assistantText = messageText(for: assistantMessageID)?.trimmedNonEmpty else {
-                removeMessage(id: assistantMessageID)
-                throw LLMClientError.emptyModelResponse
-            }
-
-            conversationMessages.append(
-                ChatCompletionsMessageRequest(role: "assistant", content: assistantText)
+            let assistantText = try await streamAssistantMessage(
+                using: client,
+                assistantMessageID: assistantMessageID
             )
-            await journal?.logConversationMessage(role: "assistant", content: assistantText)
+            await finalizeAssistantMessage(assistantText)
             prompt = ""
         } catch {
-            if let currentText = messageText(for: assistantMessageID), currentText.trimmedNonEmpty == nil {
-                removeMessage(id: assistantMessageID)
-            }
-            errorMessage = error.localizedDescription
-            lastActivityAt = Date.now
+            handleSendError(error, assistantMessageID: assistantMessageID)
         }
+    }
+
+    private func recordUserMessage(_ content: String) async {
+        appendDisplayMessage(role: .user, text: content)
+        conversationMessages.append(ChatCompletionsMessageRequest(role: "user", content: content))
+        await journal?.logConversationMessage(role: "user", content: content)
+    }
+
+    private func streamAssistantMessage(
+        using client: LLMClient,
+        assistantMessageID: UUID
+    ) async throws -> String {
+        try await client.streamReply(messages: conversationMessages) { [weak self] delta in
+            await self?.appendAssistantDelta(delta, messageID: assistantMessageID)
+        }
+
+        guard let assistantText = messageText(for: assistantMessageID)?.trimmedNonEmpty else {
+            removeMessage(id: assistantMessageID)
+            throw LLMClientError.emptyModelResponse
+        }
+
+        return assistantText
+    }
+
+    private func finalizeAssistantMessage(_ assistantText: String) async {
+        conversationMessages.append(
+            ChatCompletionsMessageRequest(role: "assistant", content: assistantText)
+        )
+        await journal?.logConversationMessage(role: "assistant", content: assistantText)
+    }
+
+    private func handleSendError(_ error: Error, assistantMessageID: UUID) {
+        if let currentText = messageText(for: assistantMessageID), currentText.trimmedNonEmpty == nil {
+            removeMessage(id: assistantMessageID)
+        }
+        errorMessage = error.localizedDescription
+        lastActivityAt = Date.now
     }
 
     private func appendAssistantDelta(_ delta: String, messageID: UUID) {

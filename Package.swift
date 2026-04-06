@@ -13,7 +13,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/MrKai77/DynamicNotchKit", branch: "main"),
+        .package(url: "https://github.com/MrKai77/DynamicNotchKit", revision: "cd0b3e52d537db115ad3a9d89601f20e0bee8d27"),
     ],
     targets: [
         .executableTarget(
