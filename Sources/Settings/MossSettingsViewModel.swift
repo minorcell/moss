@@ -55,6 +55,7 @@ final class MossSettingsViewModel {
         case provider = "Provider"
         case appearance = "Appearance"
         case sessions = "Sessions"
+        case voice = "Voice"
 
         var id: String {
             rawValue
@@ -81,6 +82,8 @@ final class MossSettingsViewModel {
     var agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
     var agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
     var agentApprovalPolicy: AgentApprovalPolicy = .requireForAnySideEffect
+    var voiceSpeakEnabled: Bool = false
+    var voiceSpeakRate: Double = 0.5
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
@@ -282,7 +285,9 @@ final class MossSettingsViewModel {
             keyboardTriggerTiming: keyboardTriggerTiming,
             agentMaxSteps: agentMaxSteps,
             agentStepTimeoutSeconds: agentStepTimeoutSeconds,
-            agentApprovalPolicy: agentApprovalPolicy
+            agentApprovalPolicy: agentApprovalPolicy,
+            voiceSpeakEnabled: voiceSpeakEnabled,
+            voiceSpeakRate: voiceSpeakRate
         )
     }
 
@@ -341,6 +346,8 @@ final class MossSettingsViewModel {
             agentMaxSteps = configuration.agentMaxSteps
             agentStepTimeoutSeconds = configuration.agentStepTimeoutSeconds
             agentApprovalPolicy = configuration.agentApprovalPolicy
+            voiceSpeakEnabled = configuration.voiceSpeakEnabled
+            voiceSpeakRate = configuration.voiceSpeakRate
 
             if providers.contains(where: { $0.id == currentProviderID }) {
                 selectedProviderID = currentProviderID
@@ -366,6 +373,8 @@ final class MossSettingsViewModel {
             agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
             agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
             agentApprovalPolicy = .requireForAnySideEffect
+            voiceSpeakEnabled = false
+            voiceSpeakRate = 0.5
             setError("Failed to load configuration.")
         }
     }

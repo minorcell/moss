@@ -33,7 +33,9 @@ struct SQLiteConfigurationStore {
                keyboard_trigger_timing,
                agent_max_steps,
                agent_step_timeout_seconds,
-               agent_approval_policy
+               agent_approval_policy,
+               voice_speak_enabled,
+               voice_speak_rate
         FROM settings
         WHERE id = 1
         LIMIT 1;
@@ -60,6 +62,8 @@ struct SQLiteConfigurationStore {
         let agentMaxSteps = Int(sqlite3_column_int64(statement, 6))
         let agentStepTimeoutSeconds = Int(sqlite3_column_int64(statement, 7))
         let agentApprovalPolicyRaw = SQLitePersistence.requiredText(from: statement, at: 8)
+        let voiceSpeakEnabled = sqlite3_column_int(statement, 9) != 0
+        let voiceSpeakRate = sqlite3_column_double(statement, 10)
 
         return MossConfiguration(
             providers: providers,
@@ -71,7 +75,9 @@ struct SQLiteConfigurationStore {
             keyboardTriggerTiming: KeyboardTriggerTiming(rawValue: keyboardTriggerTimingRaw) ?? .defaultOption,
             agentMaxSteps: max(1, agentMaxSteps),
             agentStepTimeoutSeconds: max(10, agentStepTimeoutSeconds),
-            agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .requireForAnySideEffect
+            agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .requireForAnySideEffect,
+            voiceSpeakEnabled: voiceSpeakEnabled,
+            voiceSpeakRate: max(0.1, min(1.0, voiceSpeakRate))
         )
     }
 
@@ -174,9 +180,11 @@ struct SQLiteConfigurationStore {
             agent_max_steps,
             agent_step_timeout_seconds,
             agent_approval_policy,
+            voice_speak_enabled,
+            voice_speak_rate,
             updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             compact_status = excluded.compact_status,
             compact_side_width = excluded.compact_side_width,
@@ -187,6 +195,8 @@ struct SQLiteConfigurationStore {
             agent_max_steps = excluded.agent_max_steps,
             agent_step_timeout_seconds = excluded.agent_step_timeout_seconds,
             agent_approval_policy = excluded.agent_approval_policy,
+            voice_speak_enabled = excluded.voice_speak_enabled,
+            voice_speak_rate = excluded.voice_speak_rate,
             updated_at = excluded.updated_at;
         """
 
@@ -202,7 +212,9 @@ struct SQLiteConfigurationStore {
         try SQLitePersistence.bindInt(configuration.agentMaxSteps, at: 7, to: statement, db: db)
         try SQLitePersistence.bindInt(configuration.agentStepTimeoutSeconds, at: 8, to: statement, db: db)
         try SQLitePersistence.bindText(configuration.agentApprovalPolicy.rawValue, at: 9, to: statement, db: db)
-        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 10, to: statement, db: db)
+        try SQLitePersistence.bindInt(configuration.voiceSpeakEnabled ? 1 : 0, at: 10, to: statement, db: db)
+        try SQLitePersistence.bindDouble(configuration.voiceSpeakRate, at: 11, to: statement, db: db)
+        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 12, to: statement, db: db)
         try SQLitePersistence.stepDone(statement: statement, db: db)
     }
 }

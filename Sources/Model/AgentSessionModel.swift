@@ -45,6 +45,9 @@ final class AgentSessionModel {
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
     private var compactStatusRefreshTask: Task<Void, Never>?
     private var conversationContext: [ChatCompletionsMessageRequest] = []
+    let voiceSynthesis = VoiceSynthesisService()
+    private var voiceSpeakEnabled: Bool = false
+    private var voiceSpeakRate: Double = 0.5
 
     init(
         client: LLMClient? = LLMClient.makeDefault(),
@@ -672,6 +675,9 @@ final class AgentSessionModel {
             pendingApproval = nil
             streamingResponsePreview = nil
             lastActivityAt = .now
+            if voiceSpeakEnabled, let text = message.trimmedNonEmpty, text.count <= 300 {
+                voiceSynthesis.speak(text, rate: Float(voiceSpeakRate))
+            }
 
         case .failed(let message):
             if var currentTurn {
@@ -905,6 +911,8 @@ final class AgentSessionModel {
         keyboardTriggerMode = configuration?.keyboardTriggerMode ?? .defaultOption
         keyboardTriggerTiming = configuration?.keyboardTriggerTiming ?? .defaultOption
         runtimeConfiguration = configuration?.agentRuntimeConfiguration ?? .default
+        voiceSpeakEnabled = configuration?.voiceSpeakEnabled ?? false
+        voiceSpeakRate = configuration?.voiceSpeakRate ?? 0.5
     }
 
     private func refreshCompactStatusSnapshot(now: Date = .now) {

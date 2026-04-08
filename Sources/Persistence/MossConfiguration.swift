@@ -20,6 +20,8 @@ struct MossConfiguration: Sendable {
     let agentMaxSteps: Int
     let agentStepTimeoutSeconds: Int
     let agentApprovalPolicy: AgentApprovalPolicy
+    let voiceSpeakEnabled: Bool
+    let voiceSpeakRate: Double
 
     var currentProvider: ProviderConfiguration? {
         providers.values.first(where: \.isCurrent) ?? providers.values.first
@@ -53,7 +55,9 @@ struct MossConfiguration: Sendable {
             keyboardTriggerTiming: .defaultOption,
             agentMaxSteps: AgentRuntimeConfiguration.default.maxSteps,
             agentStepTimeoutSeconds: AgentRuntimeConfiguration.default.stepTimeoutSeconds,
-            agentApprovalPolicy: .requireForAnySideEffect
+            agentApprovalPolicy: .requireForAnySideEffect,
+            voiceSpeakEnabled: false,
+            voiceSpeakRate: 0.5
         )
     }
 }

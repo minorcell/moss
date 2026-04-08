@@ -21,6 +21,8 @@ struct MossSettingsView: View {
                         MossAppearanceSectionView(viewModel: viewModel)
                     case .sessions:
                         MossSessionsSectionView(viewModel: viewModel)
+                    case .voice:
+                        MossVoiceSectionView(viewModel: viewModel)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
