@@ -68,6 +68,7 @@ final class MossSettingsViewModel {
     var selectedProviderID = ""
     var currentProviderID = ""
     var turnCount = 0
+    var turns: [ConversationTurn] = []
 
     var providerName = ""
     var baseURL = ""
@@ -84,6 +85,8 @@ final class MossSettingsViewModel {
     var agentApprovalPolicy: AgentApprovalPolicy = .requireForAnySideEffect
     var voiceSpeakEnabled: Bool = false
     var voiceSpeakRate: Double = 0.5
+
+    let previewSynthesis = VoiceSynthesisService()
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
@@ -210,6 +213,7 @@ final class MossSettingsViewModel {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let turns = self.store.loadRecentTurns(limit: 999)
+            self.turns = turns
             self.turnCount = turns.count
             self.operationStatus = .success
             self.operationHint = "Sessions refreshed."
@@ -221,6 +225,7 @@ final class MossSettingsViewModel {
             guard let self else { return }
             do {
                 try await self.store.deleteAllTurns()
+                self.turns = []
                 self.turnCount = 0
                 self.operationStatus = .success
                 self.operationHint = "All conversation history deleted."
@@ -228,6 +233,18 @@ final class MossSettingsViewModel {
                 self.setError("Failed to delete conversation history.")
             }
         }
+    }
+
+    func testVoice() {
+        previewSynthesis.speak(sampleText(), rate: Float(voiceSpeakRate))
+    }
+
+    func stopVoice() {
+        previewSynthesis.stop()
+    }
+
+    private func sampleText() -> String {
+        "你好！有什么需要我帮你处理的吗？"
     }
 
     func revealSessionsInFinder() {

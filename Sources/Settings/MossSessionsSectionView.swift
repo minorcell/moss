@@ -1,6 +1,53 @@
 import Observation
 import SwiftUI
 
+private struct SessionTurnRowView: View {
+    let turn: ConversationTurn
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: stateIcon)
+                .font(.caption2)
+                .foregroundStyle(stateColor)
+                .frame(width: 14)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(turn.goal)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+
+                Text(turn.startedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(.white.opacity(0.04))
+        .clipShape(.rect(cornerRadius: 8))
+    }
+
+    private var stateIcon: String {
+        switch turn.runState {
+        case .completed: "checkmark.circle.fill"
+        case .failed:    "xmark.circle.fill"
+        default:         "circle.dotted"
+        }
+    }
+
+    private var stateColor: Color {
+        switch turn.runState {
+        case .completed: .green.opacity(0.8)
+        case .failed:    .red.opacity(0.8)
+        default:         .white.opacity(0.4)
+        }
+    }
+}
+
 struct MossSessionsSectionView: View {
     @Bindable var viewModel: MossSettingsViewModel
     @State private var isConfirmingDeleteAll = false
@@ -28,19 +75,30 @@ struct MossSessionsSectionView: View {
                     .buttonStyle(SettingsButtonStyle())
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    if viewModel.turnCount == 0 {
+                if viewModel.turns.isEmpty {
+                    VStack(spacing: 6) {
                         Text("No conversation history yet.")
                             .foregroundStyle(.white.opacity(0.76))
-                    } else {
-                        Text("\(viewModel.turnCount) conversation turn(s) stored.")
-                            .foregroundStyle(.white.opacity(0.76))
+                        Text("SQLite path: ~/.moss/storage.sqlite3")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.45))
                     }
+                    .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(viewModel.turns) { turn in
+                                SessionTurnRowView(turn: turn)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .frame(minHeight: 220, maxHeight: 340)
+
                     Text("SQLite path: ~/.moss/storage.sqlite3")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(.white.opacity(0.45))
                 }
-                .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
 
                 HStack {
                     Spacer(minLength: 0)

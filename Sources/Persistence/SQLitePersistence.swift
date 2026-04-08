@@ -242,7 +242,10 @@ enum SQLitePersistence {
             ("agent_step_timeout_seconds", "INTEGER NOT NULL DEFAULT 40"),
             ("agent_approval_policy", "TEXT NOT NULL DEFAULT 'requireForAnySideEffect'"),
             ("voice_speak_enabled", "INTEGER NOT NULL DEFAULT 0"),
-            ("voice_speak_rate", "REAL NOT NULL DEFAULT 0.5")
+            ("voice_speak_rate", "REAL NOT NULL DEFAULT 0.5"),
+            ("voice_identifier", "TEXT NOT NULL DEFAULT ''"),
+            ("voice_pitch", "REAL NOT NULL DEFAULT 1.0"),
+            ("voice_volume", "REAL NOT NULL DEFAULT 1.0")
         ]
         for (column, definition) in columns {
             try ensureColumnExists(db: db, table: "settings", column: column, definition: definition)

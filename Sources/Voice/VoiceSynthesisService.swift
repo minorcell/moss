@@ -1,63 +1,40 @@
-import AVFoundation
 import Foundation
 
 @Observable
 @MainActor
-final class VoiceSynthesisService: NSObject {
+final class VoiceSynthesisService {
     var isSpeaking: Bool = false
 
-    private let synthesizer = AVSpeechSynthesizer()
+    private var currentProcess: Process?
 
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
+    /// rate: 0.1 (slow) … 0.5 (default, ~200 wpm) … 1.0 (fast, ~400 wpm)
     func speak(_ text: String, rate: Float = 0.5) {
         guard text.trimmedNonEmpty != nil else { return }
+        stop()
 
-        if synthesizer.isSpeaking {
-            synthesizer.stopSpeaking(at: .immediate)
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/say")
+        let wpm = max(100, min(400, Int((rate * 400).rounded())))
+        process.arguments = ["-r", "\(wpm)", text + " [[slnc 400]]"]
+        process.terminationHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isSpeaking = false
+                self?.currentProcess = nil
+            }
         }
 
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = preferredVoice(for: text)
-        utterance.rate = max(AVSpeechUtteranceMinimumSpeechRate,
-                             min(AVSpeechUtteranceMaximumSpeechRate, rate))
-        synthesizer.speak(utterance)
+        do {
+            try process.run()
+            currentProcess = process
+            isSpeaking = true
+        } catch {
+            isSpeaking = false
+        }
     }
 
     func stop() {
-        guard synthesizer.isSpeaking else { return }
-        synthesizer.stopSpeaking(at: .immediate)
-    }
-
-    private func preferredVoice(for text: String) -> AVSpeechSynthesisVoice? {
-        let language = dominantLanguage(of: text)
-        return AVSpeechSynthesisVoice(language: language)
-    }
-
-    private func dominantLanguage(of text: String) -> String {
-        let tagger = NSLinguisticTagger(tagSchemes: [.language], options: 0)
-        tagger.string = String(text.prefix(80))
-        let tag = tagger.dominantLanguage ?? ""
-
-        if tag.hasPrefix("zh") { return "zh-CN" }
-        if tag.hasPrefix("ja") { return "ja-JP" }
-        return "en-US"
-    }
-}
-
-extension VoiceSynthesisService: AVSpeechSynthesizerDelegate {
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = true }
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
+        currentProcess?.terminate()
+        currentProcess = nil
+        isSpeaking = false
     }
 }
