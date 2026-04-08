@@ -12,7 +12,7 @@ struct MossSessionsSectionView: View {
                     Text("Sessions")
                         .font(.headline)
                         .foregroundStyle(.white)
-                    Text("\(viewModel.sessionFiles.count)")
+                    Text("\(viewModel.turnCount)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.white.opacity(0.7))
                     Spacer(minLength: 0)
@@ -28,27 +28,19 @@ struct MossSessionsSectionView: View {
                     .buttonStyle(SettingsButtonStyle())
                 }
 
-                if viewModel.sessionFiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("No session records yet.")
+                VStack(alignment: .leading, spacing: 6) {
+                    if viewModel.turnCount == 0 {
+                        Text("No conversation history yet.")
                             .foregroundStyle(.white.opacity(0.76))
-                        Text("SQLite path: ~/.moss/storage.sqlite3")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.6))
+                    } else {
+                        Text("\(viewModel.turnCount) conversation turn(s) stored.")
+                            .foregroundStyle(.white.opacity(0.76))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(viewModel.sessionFiles) { file in
-                                MossSessionRowView(file: file, viewModel: viewModel)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .scrollIndicators(.visible)
-                    .frame(maxHeight: .infinity)
+                    Text("SQLite path: ~/.moss/storage.sqlite3")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
                 }
+                .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
 
                 HStack {
                     Spacer(minLength: 0)

@@ -7,6 +7,7 @@ struct CompactTrailingView: View {
 
     var body: some View {
         let sideWidth = CompactNotchLayout.clampedSideWidth(model.compactSideWidth)
+        let displayValue = model.compactRuntimeValueText
 
         Button(action: onExpand) {
             HStack(spacing: 5) {
@@ -15,7 +16,7 @@ struct CompactTrailingView: View {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.74))
                 }
-                Text(model.compactStatusValueText)
+                Text(displayValue)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
@@ -30,12 +31,15 @@ struct CompactTrailingView: View {
         .buttonStyle(.plain)
         .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
         .environment(\.colorScheme, .dark)
-        .accessibilityLabel(model.compactStatusAccessibilityLabel)
+        .accessibilityLabel(model.compactRuntimeAccessibilityLabel)
     }
 
     @ViewBuilder
     private var statusIcon: some View {
-        if model.compactStatusOption == .battery, model.compactStatusIsCharging {
+        if model.runState != .idle {
+            Image(systemName: model.statusIconName)
+                .symbolRenderingMode(.hierarchical)
+        } else if model.compactStatusOption == .battery, model.compactStatusIsCharging {
             HStack(spacing: 2) {
                 Image(systemName: "bolt.fill")
                 batteryOrDefaultIcon

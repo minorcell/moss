@@ -17,4 +17,13 @@ final class StreamingModelsTests: XCTestCase {
 
         XCTAssertEqual(text, "Hi")
     }
+
+    func testResponsesStreamEventDecodesToolAndStatusFields() throws {
+        let payload = #"{"type":"response.tool_call","status":"running","tool_name":"create_reminder","arguments":{"title":"submit report"}}"#.data(using: .utf8)!
+        let event = try JSONDecoder().decode(ResponsesStreamEvent.self, from: payload)
+
+        XCTAssertEqual(event.status, "running")
+        XCTAssertEqual(event.toolName, "create_reminder")
+        XCTAssertEqual(event.arguments, #"{"title":"submit report"}"#)
+    }
 }

@@ -82,7 +82,7 @@ final class NotchController {
                 self?.presentationState == .expanded
             },
             shouldPreventAutoCollapse: { [weak self] in
-                self?.sessionModel.isLoading == true
+                self?.sessionModel.isLoading == true || self?.sessionModel.pendingApproval != nil
             },
             onCollapseRequest: { [weak self] in
                 self?.handleCollapse()

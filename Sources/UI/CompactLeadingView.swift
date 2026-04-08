@@ -25,6 +25,6 @@ struct CompactLeadingView: View {
         .buttonStyle(.plain)
         .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .leading)
         .environment(\.colorScheme, .dark)
-        .accessibilityLabel("Open Memo")
+        .accessibilityLabel("Open Moss")
     }
 }

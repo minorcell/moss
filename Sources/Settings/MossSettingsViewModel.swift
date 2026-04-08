@@ -16,29 +16,8 @@ struct EditableProvider: Identifiable, Hashable {
 }
 
 struct SessionFileRecord: Identifiable, Hashable {
-    let dayKey: String
-    let eventCount: Int
-    let modifiedAt: Date?
-
-    var id: String {
-        dayKey
-    }
-
-    var fileName: String {
-        dayKey
-    }
-
-    var modifiedLabel: String {
-        guard let modifiedAt else {
-            return "Unknown date"
-        }
-
-        return modifiedAt.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    var detailsLabel: String {
-        "\(eventCount) events"
-    }
+    let id: String
+    let label: String
 }
 
 enum SettingsOperationStatus {
@@ -87,6 +66,7 @@ final class MossSettingsViewModel {
     var providers: [EditableProvider] = []
     var selectedProviderID = ""
     var currentProviderID = ""
+    var turnCount = 0
 
     var providerName = ""
     var baseURL = ""
@@ -98,22 +78,24 @@ final class MossSettingsViewModel {
     var compactShowStatusIcon = false
     var keyboardTriggerMode: KeyboardTriggerMode = .defaultOption
     var keyboardTriggerTiming: KeyboardTriggerTiming = .defaultOption
+    var agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
+    var agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
+    var agentApprovalPolicy: AgentApprovalPolicy = .requireForAnySideEffect
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
-    var sessionFiles: [SessionFileRecord] = []
 
     private let configurationStore: SQLiteConfigurationStore
-    private let sessionJournal: SessionJournal
+    private let store: ConversationStore
     private let onConfigurationSaved: () -> Void
 
     init(
         configurationStore: SQLiteConfigurationStore = .init(),
-        sessionJournal: SessionJournal = .shared,
+        store: ConversationStore = .shared,
         onConfigurationSaved: @escaping () -> Void = {}
     ) {
         self.configurationStore = configurationStore
-        self.sessionJournal = sessionJournal
+        self.store = store
         self.onConfigurationSaved = onConfigurationSaved
         reloadAll()
     }
@@ -215,67 +197,32 @@ final class MossSettingsViewModel {
 
     func saveConfiguration() {
         persistSelectionEdits()
-        guard validateProvidersForSave() else {
-            return
-        }
-
-        guard let resolvedCurrentProviderID = resolveCurrentProviderIDForSave() else {
-            return
-        }
-
-        let configuration = makeConfiguration(currentProviderID: resolvedCurrentProviderID)
-        save(configuration: configuration)
+        guard validateProvidersForSave() else { return }
+        guard let resolvedCurrentID = resolveCurrentProviderIDForSave() else { return }
+        currentProviderID = resolvedCurrentID
+        save(configuration: makeConfiguration())
     }
 
     func reloadSessions() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-
-            do {
-                let summaries = try await sessionJournal.loadSessionDaySummaries()
-                sessionFiles = summaries.map { summary in
-                    SessionFileRecord(
-                        dayKey: summary.dayKey,
-                        eventCount: summary.eventCount,
-                        modifiedAt: summary.lastEventAt
-                    )
-                }
-
-                operationStatus = .success
-                operationHint = "Sessions refreshed."
-            } catch {
-                sessionFiles = []
-                setError("Failed to load sessions.")
-            }
-        }
-    }
-
-    func deleteSession(_ record: SessionFileRecord) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-
-            do {
-                try await sessionJournal.deleteSessionDay(record.dayKey)
-                operationStatus = .success
-                operationHint = "Session deleted."
-                reloadSessions()
-            } catch {
-                setError("Failed to delete session.")
-            }
+            let turns = self.store.loadRecentTurns(limit: 999)
+            self.turnCount = turns.count
+            self.operationStatus = .success
+            self.operationHint = "Sessions refreshed."
         }
     }
 
     func deleteAllSessions() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-
             do {
-                try await sessionJournal.deleteAllSessions()
-                operationStatus = .success
-                operationHint = "All sessions deleted."
-                reloadSessions()
+                try await self.store.deleteAllTurns()
+                self.turnCount = 0
+                self.operationStatus = .success
+                self.operationHint = "All conversation history deleted."
             } catch {
-                setError("Failed to delete all sessions.")
+                self.setError("Failed to delete conversation history.")
             }
         }
     }
@@ -283,14 +230,13 @@ final class MossSettingsViewModel {
     func revealSessionsInFinder() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-
             do {
-                try await sessionJournal.ensureStorageReady()
+                try await self.store.ensureStorageReady()
                 NSWorkspace.shared.activateFileViewerSelecting([MossPaths.databaseFile])
-                operationStatus = .success
-                operationHint = "Storage database revealed in Finder."
+                self.operationStatus = .success
+                self.operationHint = "Storage database revealed in Finder."
             } catch {
-                setError("Failed to reveal storage database.")
+                self.setError("Failed to reveal storage database.")
             }
         }
     }
@@ -318,26 +264,25 @@ final class MossSettingsViewModel {
         if providers.contains(where: { $0.id == currentProviderID }) {
             return currentProviderID
         }
-
         guard let firstProviderID = providers.first?.id else {
             setError("At least one provider is required.")
             return nil
         }
-
-        currentProviderID = firstProviderID
         return firstProviderID
     }
 
-    private func makeConfiguration(currentProviderID: String) -> MossConfiguration {
+    private func makeConfiguration() -> MossConfiguration {
         MossConfiguration(
-            currentProviderID: currentProviderID,
             providers: makeProviderMap(),
             compactStatus: compactStatusOption,
             compactSideWidth: CompactNotchLayout.clampedSideWidth(compactSideWidth),
             compactShowLeadingLogo: compactShowLeadingLogo,
             compactShowStatusIcon: compactShowStatusIcon,
             keyboardTriggerMode: keyboardTriggerMode,
-            keyboardTriggerTiming: keyboardTriggerTiming
+            keyboardTriggerTiming: keyboardTriggerTiming,
+            agentMaxSteps: agentMaxSteps,
+            agentStepTimeoutSeconds: agentStepTimeoutSeconds,
+            agentApprovalPolicy: agentApprovalPolicy
         )
     }
 
@@ -351,7 +296,8 @@ final class MossSettingsViewModel {
                         name: provider.name.trimmingCharacters(in: .whitespacesAndNewlines),
                         baseURL: provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines),
                         envAPIKey: provider.envAPIKey.trimmingCharacters(in: .whitespacesAndNewlines),
-                        modelID: provider.modelID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        modelID: provider.modelID.trimmingCharacters(in: .whitespacesAndNewlines),
+                        isCurrent: provider.id == currentProviderID
                     )
                 )
             }
@@ -385,13 +331,16 @@ final class MossSettingsViewModel {
                 .sorted(by: { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending })
 
             providers = loadedProviders
-            currentProviderID = configuration.currentProviderID
+            currentProviderID = configuration.currentProvider?.id ?? providers.first?.id ?? ""
             compactStatusOption = configuration.compactStatus
             compactSideWidth = CompactNotchLayout.clampedSideWidth(configuration.compactSideWidth)
             compactShowLeadingLogo = configuration.compactShowLeadingLogo
             compactShowStatusIcon = configuration.compactShowStatusIcon
             keyboardTriggerMode = configuration.keyboardTriggerMode
             keyboardTriggerTiming = configuration.keyboardTriggerTiming
+            agentMaxSteps = configuration.agentMaxSteps
+            agentStepTimeoutSeconds = configuration.agentStepTimeoutSeconds
+            agentApprovalPolicy = configuration.agentApprovalPolicy
 
             if providers.contains(where: { $0.id == currentProviderID }) {
                 selectedProviderID = currentProviderID
@@ -414,6 +363,9 @@ final class MossSettingsViewModel {
             compactShowStatusIcon = false
             keyboardTriggerMode = .defaultOption
             keyboardTriggerTiming = .defaultOption
+            agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
+            agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
+            agentApprovalPolicy = .requireForAnySideEffect
             setError("Failed to load configuration.")
         }
     }

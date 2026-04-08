@@ -7,10 +7,10 @@ struct ExpandedWelcomeView: View {
                 .foregroundStyle(.white.opacity(0.9))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hi~")
+                Text("Moss Agent")
                     .font(.headline)
                     .foregroundStyle(.white.opacity(0.95))
-                Text("I am here whenever you need me.")
+                Text("Describe a task and I will plan, execute, and ask for approval when needed.")
                     .font(.callout)
                     .foregroundStyle(.white.opacity(0.62))
             }

@@ -1,24 +1,60 @@
 import Foundation
 
+// MARK: - Supporting types
+
+enum LLMClientError: LocalizedError {
+    case invalidResponse
+    case nonSuccessfulHTTPStatus(Int, String)
+    case emptyModelResponse
+    case decodingFailure(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            "The model service returned an unrecognized response."
+        case let .nonSuccessfulHTTPStatus(code, message):
+            if message.trimmedNonEmpty == nil {
+                "The model service returned HTTP status \(code)."
+            } else {
+                "The model service returned HTTP status \(code): \(message)."
+            }
+        case .emptyModelResponse:
+            "The model service returned no usable text."
+        case .decodingFailure(let reason):
+            "Failed to decode model response: \(reason)"
+        }
+    }
+}
+
+struct AgentLLMCompletion: Sendable {
+    let assistantText: String?
+    let toolCalls: [AgentToolCall]
+}
+
+protocol AgentStepCompleting: Sendable {
+    func completeAgentStep(
+        messages: [ChatCompletionsMessageRequest],
+        tools: [AgentToolDefinition]
+    ) async throws -> AgentLLMCompletion
+}
+
+// MARK: - LLMClient
+
 actor LLMClient {
     private let configuration: LLMConfiguration
     private let session: URLSession
-    private let journal: SessionJournal?
 
     init(
         configuration: LLMConfiguration,
-        session: URLSession = .shared,
-        journal: SessionJournal? = SessionJournal.shared
+        session: URLSession = .shared
     ) {
         self.configuration = configuration
         self.session = session
-        self.journal = journal
     }
 
     static func makeDefault(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        configurationStore: SQLiteConfigurationStore = .init(),
-        journal: SessionJournal? = SessionJournal.shared
+        configurationStore: SQLiteConfigurationStore = .init()
     ) -> LLMClient? {
         guard let configuration = LLMConfiguration.load(
             environment: environment,
@@ -27,10 +63,7 @@ actor LLMClient {
             return nil
         }
 
-        return LLMClient(
-            configuration: configuration,
-            journal: journal
-        )
+        return LLMClient(configuration: configuration)
     }
 
     func streamReply(
@@ -46,6 +79,76 @@ actor LLMClient {
 
             try await streamFromResponsesAPI(messages: messages, onDelta: onDelta)
         }
+    }
+
+    func completeAgentStep(
+        messages: [ChatCompletionsMessageRequest],
+        tools: [AgentToolDefinition]
+    ) async throws -> AgentLLMCompletion {
+        let requestBody = ChatCompletionsRequest(
+            model: configuration.model,
+            messages: messages,
+            tools: tools.map {
+                ChatCompletionsToolDefinitionRequest(
+                    name: $0.name,
+                    description: $0.summary,
+                    parameters: $0.inputSchema
+                )
+            }
+        )
+
+        let response: ChatCompletionsResponse = try await request(
+            path: "chat/completions",
+            body: requestBody
+        )
+
+        guard let choice = response.choices.first else {
+            throw LLMClientError.emptyModelResponse
+        }
+
+        let assistantText = choice.message.content?.textValue?.trimmedNonEmpty
+        let toolCalls = try (choice.message.toolCalls ?? []).map(parseAgentToolCall)
+
+        guard assistantText != nil || toolCalls.isEmpty == false else {
+            throw LLMClientError.emptyModelResponse
+        }
+
+        return AgentLLMCompletion(
+            assistantText: assistantText,
+            toolCalls: toolCalls
+        )
+    }
+
+    private func parseAgentToolCall(_ call: ChatCompletionsToolCall) throws -> AgentToolCall {
+        let callID = call.id?.trimmedNonEmpty ?? UUID().uuidString
+        let callName = call.function.name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard callName.isEmpty == false else {
+            throw LLMClientError.decodingFailure("Tool call missing function name.")
+        }
+
+        let arguments = try parseArgumentsJSON(call.function.arguments)
+
+        return AgentToolCall(
+            id: callID,
+            name: callName,
+            arguments: arguments,
+            argumentsJSON: call.function.arguments
+        )
+    }
+
+    private func parseArgumentsJSON(_ rawArguments: String) throws -> [String: String] {
+        let trimmed = rawArguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else {
+            return [:]
+        }
+
+        guard let data = trimmed.data(using: .utf8) else {
+            throw LLMClientError.decodingFailure("Tool arguments are not valid UTF-8.")
+        }
+
+        let decoded = try JSONDecoder().decode([String: JSONValue].self, from: data)
+        return decoded.mapValues(\.stringValue)
     }
 
     private func streamFromChatCompletions(
@@ -134,8 +237,41 @@ actor LLMClient {
 
     private func flattenedPrompt(from messages: [ChatCompletionsMessageRequest]) -> String {
         messages
-            .map { "\($0.role): \($0.content)" }
+            .map { message in
+                "\(message.role): \(message.content ?? "")"
+            }
             .joined(separator: "\n")
+    }
+
+    private func request<Body: Encodable, Response: Decodable>(
+        path: String,
+        body: Body
+    ) async throws -> Response {
+        let encodedBody = try JSONEncoder().encode(body)
+        let request = try makeRequest(path: path, body: encodedBody)
+
+        do {
+            let (data, response) = try await session.data(for: request)
+
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw LLMClientError.invalidResponse
+            }
+
+            let responseText = String(data: data, encoding: .utf8) ?? ""
+
+            if (200..<300).contains(httpResponse.statusCode) == false {
+                throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
+            }
+
+            do {
+                return try JSONDecoder().decode(Response.self, from: data)
+            } catch {
+                throw LLMClientError.decodingFailure(error.localizedDescription)
+            }
+        } catch {
+            if error is CancellationError { throw error }
+            throw error
+        }
     }
 
     private func stream<Body: Encodable>(
@@ -144,111 +280,31 @@ actor LLMClient {
         onPayload: @escaping (Data) async throws -> Void
     ) async throws {
         let encodedBody = try JSONEncoder().encode(body)
-        let bodyText = String(data: encodedBody, encoding: .utf8) ?? ""
-
-        await journal?.logRequest(
-            providerID: configuration.providerID,
-            providerName: configuration.providerName,
-            modelID: configuration.model,
-            path: path,
-            body: bodyText
-        )
-
         let request = try makeRequest(path: path, body: encodedBody)
-        let startedAt = Date.now
 
         do {
             let (bytes, response) = try await session.bytes(for: request)
 
             guard let httpResponse = response as? HTTPURLResponse else {
-                let latency = elapsedMS(since: startedAt)
-                await journal?.logError(
-                    providerID: configuration.providerID,
-                    providerName: configuration.providerName,
-                    modelID: configuration.model,
-                    path: path,
-                    message: LLMClientError.invalidResponse.localizedDescription,
-                    latencyMS: latency
-                )
                 throw LLMClientError.invalidResponse
             }
 
             if (200..<300).contains(httpResponse.statusCode) == false {
                 var responseData = Data()
-                for try await byte in bytes {
-                    responseData.append(byte)
-                }
-
+                for try await byte in bytes { responseData.append(byte) }
                 let responseText = String(data: responseData, encoding: .utf8) ?? ""
-                let latency = elapsedMS(since: startedAt)
-
-                await journal?.logResponse(
-                    providerID: configuration.providerID,
-                    providerName: configuration.providerName,
-                    modelID: configuration.model,
-                    path: path,
-                    status: httpResponse.statusCode,
-                    body: responseText,
-                    latencyMS: latency
-                )
-
-                await journal?.logError(
-                    providerID: configuration.providerID,
-                    providerName: configuration.providerName,
-                    modelID: configuration.model,
-                    path: path,
-                    message: LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText).localizedDescription,
-                    latencyMS: latency
-                )
-
                 throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
             }
 
-            var rawStreamPayloads: [String] = []
             do {
                 try await consumeStream(bytes: bytes) { payload in
-                    if let payloadText = String(data: payload, encoding: .utf8), payloadText.isEmpty == false {
-                        rawStreamPayloads.append(payloadText)
-                    }
                     try await onPayload(payload)
                 }
-
-                let latency = elapsedMS(since: startedAt)
-                await journal?.logResponse(
-                    providerID: configuration.providerID,
-                    providerName: configuration.providerName,
-                    modelID: configuration.model,
-                    path: path,
-                    status: httpResponse.statusCode,
-                    body: rawStreamPayloads.joined(separator: "\n"),
-                    latencyMS: latency
-                )
             } catch {
-                let latency = elapsedMS(since: startedAt)
-                await journal?.logError(
-                    providerID: configuration.providerID,
-                    providerName: configuration.providerName,
-                    modelID: configuration.model,
-                    path: path,
-                    message: error.localizedDescription,
-                    latencyMS: latency
-                )
                 throw error
             }
         } catch {
-            if error is CancellationError {
-                throw error
-            }
-
-            let latency = elapsedMS(since: startedAt)
-            await journal?.logError(
-                providerID: configuration.providerID,
-                providerName: configuration.providerName,
-                modelID: configuration.model,
-                path: path,
-                message: error.localizedDescription,
-                latencyMS: latency
-            )
+            if error is CancellationError { throw error }
             throw error
         }
     }
@@ -303,7 +359,6 @@ actor LLMClient {
         return request
     }
 
-    private func elapsedMS(since start: Date) -> Int {
-        Int(Date.now.timeIntervalSince(start) * 1_000)
-    }
 }
+
+extension LLMClient: AgentStepCompleting {}

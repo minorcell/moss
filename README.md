@@ -14,7 +14,7 @@ Moss is an intelligent AI assistant that resides permanently in the macOS Dynami
 - Appearance controls for compact notch (side width slider, show/hide left logo, show/hide status icon)
 - Configurable provider settings stored in SQLite (`~/.moss/storage.sqlite3`)
 - Session logs stored in SQLite (`~/.moss/storage.sqlite3`)
-- Customizable system prompt loaded from `prompt.md`
+- File-based prompt stack loaded from `prompts/`
 
 ## Requirements
 
@@ -85,21 +85,14 @@ Inspect with:
 sqlite3 ~/.moss/storage.sqlite3 ".tables"
 ```
 
-## System Prompt Configuration
+## Prompt Configuration
 
-Moss loads its system prompt from `prompt.md`, which defines Moss as:
+Moss loads prompts from the `prompts/` directory:
 
-> **Moss**, a refined assistant designed for quick interactions on macOS
+- `prompts/system.md` — base assistant persona and style
+- `prompts/react_loop_block.md` — tool-calling loop rules
 
-The system prompt emphasizes:
-
-- Calm, concise, and natural tone
-- Focus on immediate user intent
-- Clear next actions over vague advice
-- Privacy and safety considerations
-- Simple, readable formatting
-
-You can customize `prompt.md` to modify Moss's personality and behavior to suit your needs.
+All files are required. If any file is missing/empty/unreadable, prompt initialization fails with an explicit error.
 
 ## About Moss
 

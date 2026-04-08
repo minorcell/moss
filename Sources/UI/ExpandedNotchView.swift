@@ -8,29 +8,28 @@ struct ExpandedNotchView: View {
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if let latestMessage = model.latestDisplayMessage,
-                       latestMessage.rawText.trimmedNonEmpty != nil {
-                        ConversationMessageBubbleView(
-                            message: latestMessage,
-                            isAssistantStreaming: model.isLoading && latestMessage.role == .assistant
-                        )
-                    } else if model.isLoading == false {
+                    if model.currentTurn == nil, model.isLoading == false {
                         ExpandedWelcomeView()
+                    } else {
+                        AgentTaskOverviewView(model: model)
+
+                        if let approval = model.pendingApproval {
+                            AgentApprovalCardView(model: model, approval: approval)
+                        }
                     }
 
-                    if let errorMessage = model.errorMessage {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                            .padding(.horizontal, 6)
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.hidden)
-            .frame(minHeight: 120, maxHeight: 190)
+            .frame(minHeight: 150, maxHeight: 220)
+
+            if model.runState == .failed || model.runState == .cancelled {
+                AgentRuntimeControlBarView(model: model)
+            }
 
             ExpandedComposerView(
                 model: model,

@@ -4,15 +4,36 @@ struct ResponsesStreamEvent: Decodable, Sendable {
     let type: String?
     let delta: String?
     let text: String?
+    let status: String?
     let outputText: String?
+    let toolName: String?
+    let arguments: String?
+    let result: String?
     let response: ResponsesAPIResponse?
 
     enum CodingKeys: String, CodingKey {
         case type
         case delta
         case text
+        case status
         case outputText = "output_text"
+        case toolName = "tool_name"
+        case arguments
+        case result
         case response
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decodeIfPresent(String.self, forKey: .type)
+        delta = try container.decodeIfPresent(String.self, forKey: .delta)
+        text = try container.decodeIfPresent(String.self, forKey: .text)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        outputText = try container.decodeIfPresent(String.self, forKey: .outputText)
+        toolName = try container.decodeIfPresent(String.self, forKey: .toolName)
+        arguments = try container.decodeFlexibleString(forKey: .arguments)
+        result = try container.decodeFlexibleString(forKey: .result)
+        response = try container.decodeIfPresent(ResponsesAPIResponse.self, forKey: .response)
     }
 }
 
@@ -52,5 +73,27 @@ enum ChatCompletionsDeltaContent: Decodable, Sendable {
             let merged = parts.compactMap(\.text).joined()
             return merged.isEmpty ? nil : merged
         }
+    }
+}
+
+private extension KeyedDecodingContainer where Key == ResponsesStreamEvent.CodingKeys {
+    func decodeFlexibleString(forKey key: Key) throws -> String? {
+        if let string = try? decode(String.self, forKey: key) {
+            return string
+        }
+
+        if let dictionary = try? decode([String: String].self, forKey: key),
+           let data = try? JSONEncoder().encode(dictionary),
+           let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+
+        if let array = try? decode([String].self, forKey: key),
+           let data = try? JSONEncoder().encode(array),
+           let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+
+        return nil
     }
 }

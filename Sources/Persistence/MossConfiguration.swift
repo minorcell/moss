@@ -6,10 +6,10 @@ struct ProviderConfiguration: Sendable {
     let baseURL: String
     let envAPIKey: String
     let modelID: String
+    let isCurrent: Bool
 }
 
 struct MossConfiguration: Sendable {
-    let currentProviderID: String
     let providers: [String: ProviderConfiguration]
     let compactStatus: CompactSystemStatusOption
     let compactSideWidth: Double
@@ -17,9 +17,20 @@ struct MossConfiguration: Sendable {
     let compactShowStatusIcon: Bool
     let keyboardTriggerMode: KeyboardTriggerMode
     let keyboardTriggerTiming: KeyboardTriggerTiming
+    let agentMaxSteps: Int
+    let agentStepTimeoutSeconds: Int
+    let agentApprovalPolicy: AgentApprovalPolicy
 
     var currentProvider: ProviderConfiguration? {
-        providers[currentProviderID]
+        providers.values.first(where: \.isCurrent) ?? providers.values.first
+    }
+
+    var agentRuntimeConfiguration: AgentRuntimeConfiguration {
+        AgentRuntimeConfiguration(
+            maxSteps: agentMaxSteps,
+            stepTimeoutSeconds: agentStepTimeoutSeconds,
+            approvalPolicy: agentApprovalPolicy
+        )
     }
 
     static var `default`: MossConfiguration {
@@ -28,18 +39,21 @@ struct MossConfiguration: Sendable {
             name: "DeepSeek",
             baseURL: "https://api.deepseek.com/v1",
             envAPIKey: "DEEPSEEK_API_KEY",
-            modelID: "deepseek-chat"
+            modelID: "deepseek-chat",
+            isCurrent: true
         )
 
         return MossConfiguration(
-            currentProviderID: provider.id,
             providers: [provider.id: provider],
             compactStatus: .defaultOption,
             compactSideWidth: Double(CompactNotchLayout.defaultSideWidth),
             compactShowLeadingLogo: true,
             compactShowStatusIcon: false,
             keyboardTriggerMode: .defaultOption,
-            keyboardTriggerTiming: .defaultOption
+            keyboardTriggerTiming: .defaultOption,
+            agentMaxSteps: AgentRuntimeConfiguration.default.maxSteps,
+            agentStepTimeoutSeconds: AgentRuntimeConfiguration.default.stepTimeoutSeconds,
+            agentApprovalPolicy: .requireForAnySideEffect
         )
     }
 }

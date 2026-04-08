@@ -25,14 +25,16 @@ struct SQLiteConfigurationStore {
         guard providers.isEmpty == false else { return nil }
 
         let sql = """
-        SELECT current_provider_id,
-               compact_status,
+        SELECT compact_status,
                compact_side_width,
                compact_show_leading_logo,
                compact_show_status_icon,
                keyboard_trigger_mode,
-               keyboard_trigger_timing
-        FROM configuration
+               keyboard_trigger_timing,
+               agent_max_steps,
+               agent_step_timeout_seconds,
+               agent_approval_policy
+        FROM settings
         WHERE id = 1
         LIMIT 1;
         """
@@ -49,33 +51,33 @@ struct SQLiteConfigurationStore {
             throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
         }
 
-        let currentProviderID = SQLitePersistence.requiredText(from: statement, at: 0)
-        guard providers[currentProviderID] != nil else {
-            return nil
-        }
-
-        let compactStatusRaw = SQLitePersistence.requiredText(from: statement, at: 1)
-        let compactSideWidth = CompactNotchLayout.clampedSideWidth(sqlite3_column_double(statement, 2))
-        let compactShowLeadingLogo = sqlite3_column_int(statement, 3) != 0
-        let compactShowStatusIcon = sqlite3_column_int(statement, 4) != 0
-        let keyboardTriggerModeRaw = SQLitePersistence.requiredText(from: statement, at: 5)
-        let keyboardTriggerTimingRaw = SQLitePersistence.requiredText(from: statement, at: 6)
+        let compactStatusRaw = SQLitePersistence.requiredText(from: statement, at: 0)
+        let compactSideWidth = CompactNotchLayout.clampedSideWidth(sqlite3_column_double(statement, 1))
+        let compactShowLeadingLogo = sqlite3_column_int(statement, 2) != 0
+        let compactShowStatusIcon = sqlite3_column_int(statement, 3) != 0
+        let keyboardTriggerModeRaw = SQLitePersistence.requiredText(from: statement, at: 4)
+        let keyboardTriggerTimingRaw = SQLitePersistence.requiredText(from: statement, at: 5)
+        let agentMaxSteps = Int(sqlite3_column_int64(statement, 6))
+        let agentStepTimeoutSeconds = Int(sqlite3_column_int64(statement, 7))
+        let agentApprovalPolicyRaw = SQLitePersistence.requiredText(from: statement, at: 8)
 
         return MossConfiguration(
-            currentProviderID: currentProviderID,
             providers: providers,
             compactStatus: CompactSystemStatusOption(rawValue: compactStatusRaw) ?? .defaultOption,
             compactSideWidth: compactSideWidth,
             compactShowLeadingLogo: compactShowLeadingLogo,
             compactShowStatusIcon: compactShowStatusIcon,
             keyboardTriggerMode: KeyboardTriggerMode(rawValue: keyboardTriggerModeRaw) ?? .defaultOption,
-            keyboardTriggerTiming: KeyboardTriggerTiming(rawValue: keyboardTriggerTimingRaw) ?? .defaultOption
+            keyboardTriggerTiming: KeyboardTriggerTiming(rawValue: keyboardTriggerTimingRaw) ?? .defaultOption,
+            agentMaxSteps: max(1, agentMaxSteps),
+            agentStepTimeoutSeconds: max(10, agentStepTimeoutSeconds),
+            agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .requireForAnySideEffect
         )
     }
 
     private func loadProviders(from db: OpaquePointer) throws -> [String: ProviderConfiguration] {
         let sql = """
-        SELECT id, name, base_url, env_api_key, model_id
+        SELECT id, name, base_url, env_api_key, model_id, is_current
         FROM providers
         ORDER BY id ASC;
         """
@@ -99,6 +101,7 @@ struct SQLiteConfigurationStore {
             let baseURL = SQLitePersistence.requiredText(from: statement, at: 2)
             let envAPIKey = SQLitePersistence.requiredText(from: statement, at: 3)
             let modelID = SQLitePersistence.requiredText(from: statement, at: 4)
+            let isCurrent = sqlite3_column_int(statement, 5) != 0
 
             guard id.trimmedNonEmpty != nil,
                   name.trimmedNonEmpty != nil,
@@ -113,7 +116,8 @@ struct SQLiteConfigurationStore {
                 name: name,
                 baseURL: baseURL,
                 envAPIKey: envAPIKey,
-                modelID: modelID
+                modelID: modelID,
+                isCurrent: isCurrent
             )
         }
 
@@ -124,10 +128,8 @@ struct SQLiteConfigurationStore {
         try SQLitePersistence.beginTransaction(db: db)
         do {
             try SQLitePersistence.execute(db: db, sql: "DELETE FROM providers;")
-
             try insertProviders(configuration.providers, in: db)
-            try upsertConfiguration(configuration, in: db)
-
+            try upsertSettings(configuration, in: db)
             try SQLitePersistence.commitTransaction(db: db)
         } catch {
             SQLitePersistence.rollbackTransaction(db: db)
@@ -137,8 +139,8 @@ struct SQLiteConfigurationStore {
 
     private func insertProviders(_ providers: [String: ProviderConfiguration], in db: OpaquePointer) throws {
         let sql = """
-        INSERT INTO providers (id, name, base_url, env_api_key, model_id)
-        VALUES (?, ?, ?, ?, ?);
+        INSERT INTO providers (id, name, base_url, env_api_key, model_id, is_current)
+        VALUES (?, ?, ?, ?, ?, ?);
         """
         let statement = try SQLitePersistence.prepare(db: db, sql: sql)
         defer { sqlite3_finalize(statement) }
@@ -154,46 +156,53 @@ struct SQLiteConfigurationStore {
             try SQLitePersistence.bindText(provider.baseURL, at: 3, to: statement, db: db)
             try SQLitePersistence.bindText(provider.envAPIKey, at: 4, to: statement, db: db)
             try SQLitePersistence.bindText(provider.modelID, at: 5, to: statement, db: db)
+            try SQLitePersistence.bindInt(provider.isCurrent ? 1 : 0, at: 6, to: statement, db: db)
             try SQLitePersistence.stepDone(statement: statement, db: db)
         }
     }
 
-    private func upsertConfiguration(_ configuration: MossConfiguration, in db: OpaquePointer) throws {
+    private func upsertSettings(_ configuration: MossConfiguration, in db: OpaquePointer) throws {
         let sql = """
-        INSERT INTO configuration (
+        INSERT INTO settings (
             id,
-            current_provider_id,
             compact_status,
             compact_side_width,
             compact_show_leading_logo,
             compact_show_status_icon,
             keyboard_trigger_mode,
             keyboard_trigger_timing,
+            agent_max_steps,
+            agent_step_timeout_seconds,
+            agent_approval_policy,
             updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-            current_provider_id = excluded.current_provider_id,
             compact_status = excluded.compact_status,
             compact_side_width = excluded.compact_side_width,
             compact_show_leading_logo = excluded.compact_show_leading_logo,
             compact_show_status_icon = excluded.compact_show_status_icon,
             keyboard_trigger_mode = excluded.keyboard_trigger_mode,
             keyboard_trigger_timing = excluded.keyboard_trigger_timing,
+            agent_max_steps = excluded.agent_max_steps,
+            agent_step_timeout_seconds = excluded.agent_step_timeout_seconds,
+            agent_approval_policy = excluded.agent_approval_policy,
             updated_at = excluded.updated_at;
         """
 
         let statement = try SQLitePersistence.prepare(db: db, sql: sql)
         defer { sqlite3_finalize(statement) }
 
-        try SQLitePersistence.bindText(configuration.currentProviderID, at: 1, to: statement, db: db)
-        try SQLitePersistence.bindText(configuration.compactStatus.rawValue, at: 2, to: statement, db: db)
-        try SQLitePersistence.bindDouble(configuration.compactSideWidth, at: 3, to: statement, db: db)
-        try SQLitePersistence.bindInt(configuration.compactShowLeadingLogo ? 1 : 0, at: 4, to: statement, db: db)
-        try SQLitePersistence.bindInt(configuration.compactShowStatusIcon ? 1 : 0, at: 5, to: statement, db: db)
-        try SQLitePersistence.bindText(configuration.keyboardTriggerMode.rawValue, at: 6, to: statement, db: db)
-        try SQLitePersistence.bindText(configuration.keyboardTriggerTiming.rawValue, at: 7, to: statement, db: db)
-        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 8, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.compactStatus.rawValue, at: 1, to: statement, db: db)
+        try SQLitePersistence.bindDouble(configuration.compactSideWidth, at: 2, to: statement, db: db)
+        try SQLitePersistence.bindInt(configuration.compactShowLeadingLogo ? 1 : 0, at: 3, to: statement, db: db)
+        try SQLitePersistence.bindInt(configuration.compactShowStatusIcon ? 1 : 0, at: 4, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.keyboardTriggerMode.rawValue, at: 5, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.keyboardTriggerTiming.rawValue, at: 6, to: statement, db: db)
+        try SQLitePersistence.bindInt(configuration.agentMaxSteps, at: 7, to: statement, db: db)
+        try SQLitePersistence.bindInt(configuration.agentStepTimeoutSeconds, at: 8, to: statement, db: db)
+        try SQLitePersistence.bindText(configuration.agentApprovalPolicy.rawValue, at: 9, to: statement, db: db)
+        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 10, to: statement, db: db)
         try SQLitePersistence.stepDone(statement: statement, db: db)
     }
 }

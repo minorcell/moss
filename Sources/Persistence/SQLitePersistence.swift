@@ -165,72 +165,96 @@ enum SQLitePersistence {
     }
 
     private static func ensureSchema(db: OpaquePointer) throws {
+        // Run migrations before creating tables so renames happen first
+        try migrateSchema(db: db)
+
         let statements = [
-            """
-            CREATE TABLE IF NOT EXISTS configuration (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                current_provider_id TEXT NOT NULL,
-                compact_status TEXT NOT NULL,
-                compact_side_width REAL NOT NULL,
-                compact_show_leading_logo INTEGER NOT NULL,
-                compact_show_status_icon INTEGER NOT NULL,
-                keyboard_trigger_mode TEXT NOT NULL DEFAULT 'function_key',
-                keyboard_trigger_timing TEXT NOT NULL DEFAULT 'default',
-                updated_at TEXT NOT NULL
-            );
-            """,
             """
             CREATE TABLE IF NOT EXISTS providers (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 base_url TEXT NOT NULL,
                 env_api_key TEXT NOT NULL,
-                model_id TEXT NOT NULL
+                model_id TEXT NOT NULL,
+                is_current INTEGER NOT NULL DEFAULT 0
             );
             """,
             """
-            CREATE TABLE IF NOT EXISTS session_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                day_key TEXT NOT NULL,
-                event TEXT NOT NULL,
-                role TEXT,
-                content TEXT,
-                provider_id TEXT,
-                provider_name TEXT,
-                model_id TEXT,
-                request_path TEXT,
-                request_body TEXT,
-                response_status INTEGER,
-                response_body TEXT,
-                latency_ms INTEGER,
-                error_message TEXT
+            CREATE TABLE IF NOT EXISTS settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                compact_status TEXT NOT NULL,
+                compact_side_width REAL NOT NULL,
+                compact_show_leading_logo INTEGER NOT NULL,
+                compact_show_status_icon INTEGER NOT NULL,
+                keyboard_trigger_mode TEXT NOT NULL DEFAULT 'function_key',
+                keyboard_trigger_timing TEXT NOT NULL DEFAULT 'default',
+                agent_max_steps INTEGER NOT NULL DEFAULT 6,
+                agent_step_timeout_seconds INTEGER NOT NULL DEFAULT 40,
+                agent_approval_policy TEXT NOT NULL DEFAULT 'requireForAnySideEffect',
+                updated_at TEXT NOT NULL
             );
             """,
-            "CREATE INDEX IF NOT EXISTS idx_session_events_day_key ON session_events(day_key);",
-            "CREATE INDEX IF NOT EXISTS idx_session_events_event ON session_events(event);"
+            """
+            CREATE TABLE IF NOT EXISTS turns (
+                id TEXT PRIMARY KEY,
+                goal TEXT NOT NULL,
+                run_state TEXT NOT NULL DEFAULT 'idle',
+                final_message TEXT,
+                failure_message TEXT,
+                steps_json TEXT NOT NULL DEFAULT '[]',
+                started_at TEXT NOT NULL,
+                completed_at TEXT
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_turns_started_at ON turns(started_at DESC);"
         ]
 
         for statement in statements {
             try execute(db: db, sql: statement)
         }
 
-        try ensureConfigurationColumns(db: db)
+        try ensureSettingsColumns(db: db)
+        try ensureColumnExists(db: db, table: "providers", column: "is_current", definition: "INTEGER NOT NULL DEFAULT 0")
     }
 
-    private static func ensureConfigurationColumns(db: OpaquePointer) throws {
-        try ensureColumnExists(
-            db: db,
-            table: "configuration",
-            column: "keyboard_trigger_mode",
-            definition: "TEXT NOT NULL DEFAULT 'function_key'"
-        )
-        try ensureColumnExists(
-            db: db,
-            table: "configuration",
-            column: "keyboard_trigger_timing",
-            definition: "TEXT NOT NULL DEFAULT 'default'"
-        )
+    private static func migrateSchema(db: OpaquePointer) throws {
+        // Rename configuration → settings (preserves user data)
+        if try tableExists(db: db, name: "configuration") && tableExists(db: db, name: "settings") == false {
+            try execute(db: db, sql: "ALTER TABLE configuration RENAME TO settings;")
+            // Migrate current_provider_id → providers.is_current
+            try execute(db: db, sql: """
+                UPDATE providers SET is_current = 1
+                WHERE id = (SELECT current_provider_id FROM settings WHERE id = 1 LIMIT 1);
+                """)
+        }
+
+        // Drop obsolete tables
+        for table in ["session_events", "agent_tasks", "agent_steps", "tool_invocations", "approvals"] {
+            try execute(db: db, sql: "DROP TABLE IF EXISTS \(table);")
+        }
+    }
+
+    private static func ensureSettingsColumns(db: OpaquePointer) throws {
+        let columns: [(String, String)] = [
+            ("keyboard_trigger_mode", "TEXT NOT NULL DEFAULT 'function_key'"),
+            ("keyboard_trigger_timing", "TEXT NOT NULL DEFAULT 'default'"),
+            ("agent_max_steps", "INTEGER NOT NULL DEFAULT 6"),
+            ("agent_step_timeout_seconds", "INTEGER NOT NULL DEFAULT 40"),
+            ("agent_approval_policy", "TEXT NOT NULL DEFAULT 'requireForAnySideEffect'")
+        ]
+        for (column, definition) in columns {
+            try ensureColumnExists(db: db, table: "settings", column: column, definition: definition)
+        }
+    }
+
+    private static func tableExists(db: OpaquePointer, name: String) throws -> Bool {
+        let statement = try prepare(db: db, sql: "SELECT name FROM sqlite_master WHERE type='table' AND name=?;")
+        defer { sqlite3_finalize(statement) }
+        try bindText(name, at: 1, to: statement, db: db)
+        let result = sqlite3_step(statement)
+        if result == SQLITE_ROW { return true }
+        if result == SQLITE_DONE { return false }
+        throw SQLitePersistenceError.step(databaseErrorMessage(db))
     }
 
     private static func ensureColumnExists(

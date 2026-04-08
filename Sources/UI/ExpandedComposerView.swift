@@ -7,24 +7,39 @@ struct ExpandedComposerView: View {
     let focusBinding: FocusState<Bool>.Binding
 
     var body: some View {
+        let isRunning = model.isLoading || model.runState == .waitingApproval
+        let canRun = model.trimmedPrompt.isEmpty == false && isRunning == false
+
         HStack(spacing: 10) {
-            TextField("Ask Moss...", text: $model.prompt)
+            TextField("Describe a task for Moss...", text: $model.prompt)
                 .focused(focusBinding)
                 .textFieldStyle(.plain)
                 .foregroundStyle(.white)
                 .onSubmit(onSend)
-                .disabled(model.isLoading)
+                .disabled(isRunning)
 
-            Button("Send", systemImage: "arrow.up", action: onSend)
-                .buttonStyle(.plain)
-                .symbolRenderingMode(.monochrome)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.white.opacity((model.isLoading || model.trimmedPrompt.isEmpty) ? 0.52 : 0.95))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background((model.isLoading || model.trimmedPrompt.isEmpty) ? .white.opacity(0.08) : .white.opacity(0.18))
-                .clipShape(.capsule)
-                .disabled(model.isLoading || model.trimmedPrompt.isEmpty)
+            if isRunning {
+                Button("Cancel", systemImage: "stop.fill", action: model.cancelTaskRun)
+                    .buttonStyle(.plain)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.red.opacity(0.25))
+                    .clipShape(.capsule)
+            } else {
+                Button("Run", systemImage: "arrow.up", action: onSend)
+                    .buttonStyle(.plain)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white.opacity(canRun ? 0.95 : 0.52))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(canRun ? .white.opacity(0.18) : .white.opacity(0.08))
+                    .clipShape(.capsule)
+                    .disabled(canRun == false)
+            }
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)

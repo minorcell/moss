@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -5,15 +6,16 @@ import Observation
 @Observable
 final class AgentSessionModel {
     private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/storage.sqlite3 and the environment variable declared in env_api_key."
+    private static let promptInitializationErrorPrefix = "Prompt configuration failed."
 
     var prompt = ""
-    var messages: [ConversationMessage] = []
     var errorMessage: String?
     var isLoading = false
     var focusRequestToken = UUID()
     var providerName = "Not Configured"
     var modelName = "Unknown Model"
     var lastActivityAt: Date?
+
     var compactStatusOption: CompactSystemStatusOption = .defaultOption
     var compactSideWidth: CGFloat = CompactNotchLayout.defaultSideWidth
     var compactStatusSymbolName = "clock"
@@ -23,34 +25,59 @@ final class AgentSessionModel {
     var compactStatusAccessibilityLabel = "System status"
     var compactShowLeadingLogo = true
     var compactShowStatusIcon = false
+
     var keyboardTriggerMode: KeyboardTriggerMode = .defaultOption
     var keyboardTriggerTiming: KeyboardTriggerTiming = .defaultOption
 
+    var runState: AgentRunState = .idle
+    var runStateDetail = "Idle"
+    var currentTurn: ConversationTurn?
+    var archivedTurns: [ConversationTurn] = []
+    var pendingApproval: AgentPendingApproval?
+    var streamingResponsePreview: String?
+
     private var client: LLMClient?
-    private let journal: SessionJournal?
-    private var systemPrompt: String
-    private var conversationMessages: [ChatCompletionsMessageRequest] = []
+    private let store: ConversationStore?
+    private var promptSet: SystemPromptProvider.PromptSet?
+    private var runtimeConfiguration: AgentRuntimeConfiguration = .default
+    private let toolRegistry: ToolRegistry
+    private var runTask: Task<Void, Never>?
+    private var approvalContinuation: CheckedContinuation<Bool, Never>?
     private var compactStatusRefreshTask: Task<Void, Never>?
+    private var conversationContext: [ChatCompletionsMessageRequest] = []
 
     init(
         client: LLMClient? = LLMClient.makeDefault(),
-        journal: SessionJournal? = SessionJournal.shared
+        store: ConversationStore? = ConversationStore.shared,
+        toolRegistry: ToolRegistry = DefaultToolRegistryFactory.makeDefaultRegistry()
     ) {
         self.client = client
-        self.journal = journal
-        self.systemPrompt = SystemPromptProvider.load()
-        self.conversationMessages = [Self.makeSystemMessage(content: systemPrompt)]
+        self.store = store
+        self.toolRegistry = toolRegistry
+        self.promptSet = Self.loadPromptSet()
 
         applyConfiguration(Self.loadConfiguration())
         refreshCompactStatusSnapshot()
         startCompactStatusRefreshLoop()
 
+        var startupErrors: [String] = []
         if client == nil {
-            errorMessage = Self.clientInitializationError
+            startupErrors.append(Self.clientInitializationError)
+        }
+        if promptSet == nil {
+            startupErrors.append(Self.promptInitializationErrorMessage())
+        }
+        if startupErrors.isEmpty == false {
+            errorMessage = startupErrors.joined(separator: "\n")
         }
 
         Task { [weak self] in
-            await self?.restoreConversationHistory()
+            guard let self, let store else { return }
+            let turns = store.loadRecentTurns(limit: 24)
+            await MainActor.run {
+                self.archivedTurns = turns.filter { $0.runState != .planning && $0.runState != .executing }
+                self.conversationContext = Self.makeConversationContext(from: turns)
+            }
         }
     }
 
@@ -62,36 +89,54 @@ final class AgentSessionModel {
         client != nil
     }
 
-    var statusTitle: String {
-        if isLoading {
-            return "Streaming"
-        }
+    var canSubmitGoal: Bool {
+        trimmedPrompt.isEmpty == false && isLoading == false
+    }
 
-        if errorMessage?.trimmedNonEmpty != nil {
+    var statusTitle: String {
+        if let errorMessage, errorMessage.trimmedNonEmpty != nil {
             return "Issue"
         }
 
-        if hasConfiguredClient == false {
-            return "Offline"
+        switch runState {
+        case .idle:
+            return hasConfiguredClient ? "Ready" : "Offline"
+        case .planning:
+            return "Planning"
+        case .executing:
+            return "Running"
+        case .waitingApproval:
+            return "Approve"
+        case .completed:
+            return "Done"
+        case .failed:
+            return "Failed"
+        case .cancelled:
+            return "Cancelled"
         }
-
-        return "Ready"
     }
 
     var statusIconName: String {
-        if isLoading {
-            return "waveform"
-        }
-
         if errorMessage?.trimmedNonEmpty != nil {
             return "exclamationmark.triangle.fill"
         }
 
-        if hasConfiguredClient == false {
-            return "wifi.slash"
+        switch runState {
+        case .idle:
+            return hasConfiguredClient ? "checkmark.circle.fill" : "wifi.slash"
+        case .planning:
+            return "brain"
+        case .executing:
+            return "waveform"
+        case .waitingApproval:
+            return "hand.raised.fill"
+        case .completed:
+            return "checkmark.seal.fill"
+        case .failed:
+            return "xmark.octagon.fill"
+        case .cancelled:
+            return "stop.fill"
         }
-
-        return "checkmark.circle.fill"
     }
 
     var providerSummary: String {
@@ -104,47 +149,314 @@ final class AgentSessionModel {
 
     var topRailTrailingSummary: String {
         if let lastActivityAt {
-            let time = lastActivityAt.formatted(date: .omitted, time: .shortened)
-            return "\(promptCountLabel) · \(time)"
+            return lastActivityAt.formatted(date: .omitted, time: .shortened)
         }
 
-        return promptCountLabel
+        return "No activity"
     }
 
-    var promptCountLabel: String {
-        let promptCount = messages.reduce(into: 0) { count, message in
-            if message.role == .user {
-                count += 1
+    var activeGoalSummary: String {
+        currentTurn?.goal ?? "No active task"
+    }
+
+    var turnMessages: [AgentTurnMessage] {
+        var messages = archivedTurns.compactMap { Self.makeTurnMessage(from: $0, pendingApproval: nil, isLoading: false, streamingPreview: nil, runState: $0.runState, errorMessage: nil) }
+        if let current = currentTurnMessage {
+            messages.append(current)
+        }
+        return messages
+    }
+
+    var currentTurnTaskID: UUID? {
+        currentTurn?.id
+    }
+
+    var currentUserTurnText: String? {
+        currentTurn?.goal.trimmedNonEmpty
+    }
+
+    private var currentTurnMessage: AgentTurnMessage? {
+        guard let currentTurn,
+              let userText = currentTurn.goal.trimmedNonEmpty else {
+            return nil
+        }
+
+        let lines = assistantTurnLines
+        if lines.isEmpty, isTurnInProgress == false, currentTurn.runState == .idle {
+            return nil
+        }
+
+        return AgentTurnMessage(
+            id: currentTurn.id,
+            userText: userText,
+            assistantLines: lines
+        )
+    }
+
+    var assistantTurnLines: [AgentTurnLine] {
+        let orderedSteps = (currentTurn?.steps ?? []).sorted { $0.index < $1.index }
+        var lines: [AgentTurnLine] = []
+        var pendingToolCall: AgentStepRecord?
+        let waitingApprovalToolName = pendingApproval?.call.name.trimmedNonEmpty
+
+        for step in orderedSteps {
+            switch step.kind {
+            case .planning:
+                continue
+
+            case .reasoning:
+                appendLine(
+                    AgentTurnLine(
+                        id: "step-\(step.index)-reasoning",
+                        kind: .reasoning,
+                        text: step.detail
+                    ),
+                    into: &lines
+                )
+
+            case .toolCall:
+                if let pendingToolCall {
+                    appendLine(pendingToolLine(from: pendingToolCall), into: &lines)
+                }
+                pendingToolCall = step
+
+            case .toolResult:
+                let toolName = Self.toolName(
+                    from: step.title,
+                    fallback: pendingToolCall?.title
+                )
+                let callDetail = pendingToolCall?.detail.trimmedNonEmpty
+                let resultDetail = step.detail.trimmedNonEmpty
+                let combinedDetail = Self.combinedToolDetail(
+                    toolName: toolName,
+                    callDetail: callDetail,
+                    resultDetail: resultDetail
+                )
+                let line = AgentTurnLine(
+                    id: "step-\(step.index)-tool-result",
+                    kind: .tool(name: toolName, status: step.status),
+                    text: combinedDetail
+                )
+                appendLine(line, into: &lines)
+                pendingToolCall = nil
+
+            case .status:
+                guard step.status == .failed else {
+                    continue
+                }
+
+                appendLine(
+                    AgentTurnLine(
+                        id: "step-\(step.index)-failure",
+                        kind: .failure,
+                        text: step.detail
+                    ),
+                    into: &lines
+                )
+
+            case .final:
+                appendLine(
+                    AgentTurnLine(
+                        id: "step-\(step.index)-final",
+                        kind: .final,
+                        text: step.detail
+                    ),
+                    into: &lines
+                )
             }
         }
 
-        if promptCount == 1 {
-            return "1 prompt"
+        if let pendingToolCall {
+            let pendingToolName = Self.toolName(from: pendingToolCall.title, fallback: nil)
+            let shouldSuppressPendingToolLine =
+                runState == .waitingApproval &&
+                waitingApprovalToolName == pendingToolName
+
+            if shouldSuppressPendingToolLine == false {
+                appendLine(pendingToolLine(from: pendingToolCall), into: &lines)
+            }
         }
 
-        return "\(promptCount) prompts"
+        if isLoading, let preview = streamingResponsePreview?.trimmedNonEmpty {
+            appendLine(
+                AgentTurnLine(
+                    id: "streaming-preview",
+                    kind: .reasoning,
+                    text: preview
+                ),
+                into: &lines
+            )
+        }
+
+        if let finalMessage = currentTurn?.finalMessage?.trimmedNonEmpty {
+            appendLine(
+                AgentTurnLine(
+                    id: "task-final",
+                    kind: .final,
+                    text: finalMessage
+                ),
+                into: &lines
+            )
+        }
+
+        if let failureMessage = currentTurn?.failureMessage?.trimmedNonEmpty,
+           shouldAppendTaskFailureMessage(failureMessage, existingLines: lines) {
+            appendLine(
+                AgentTurnLine(
+                    id: "task-failure",
+                    kind: .failure,
+                    text: failureMessage
+                ),
+                into: &lines
+            )
+        }
+
+        if lines.isEmpty, let errorMessage = errorMessage?.trimmedNonEmpty {
+            appendLine(
+                AgentTurnLine(
+                    id: "session-error",
+                    kind: .failure,
+                    text: errorMessage
+                ),
+                into: &lines
+            )
+        }
+
+        return lines
     }
 
-    var activitySummary: String {
-        guard let lastActivityAt else {
-            return "No activity"
+    private static func makeTurnMessage(
+        from turn: ConversationTurn,
+        pendingApproval: AgentPendingApproval?,
+        isLoading: Bool,
+        streamingPreview: String?,
+        runState: AgentRunState,
+        errorMessage: String?
+    ) -> AgentTurnMessage? {
+        guard let userText = turn.goal.trimmedNonEmpty else { return nil }
+        let orderedSteps = turn.steps.sorted { $0.index < $1.index }
+        var lines: [AgentTurnLine] = []
+        var pendingToolCall: AgentStepRecord?
+        let waitingApprovalToolName = pendingApproval?.call.name.trimmedNonEmpty
+
+        for step in orderedSteps {
+            switch step.kind {
+            case .planning: continue
+            case .reasoning:
+                Self.appendLineTo(&lines, AgentTurnLine(id: "step-\(step.index)-reasoning", kind: .reasoning, text: step.detail))
+            case .toolCall:
+                if let pending = pendingToolCall {
+                    Self.appendLineTo(&lines, Self.pendingToolLineStatic(from: pending))
+                }
+                pendingToolCall = step
+            case .toolResult:
+                let toolName = Self.toolName(from: step.title, fallback: pendingToolCall?.title)
+                let combined = Self.combinedToolDetail(toolName: toolName, callDetail: pendingToolCall?.detail.trimmedNonEmpty, resultDetail: step.detail.trimmedNonEmpty)
+                Self.appendLineTo(&lines, AgentTurnLine(id: "step-\(step.index)-tool-result", kind: .tool(name: toolName, status: step.status), text: combined))
+                pendingToolCall = nil
+            case .status:
+                guard step.status == .failed else { continue }
+                Self.appendLineTo(&lines, AgentTurnLine(id: "step-\(step.index)-failure", kind: .failure, text: step.detail))
+            case .final:
+                Self.appendLineTo(&lines, AgentTurnLine(id: "step-\(step.index)-final", kind: .final, text: step.detail))
+            }
         }
 
-        return "Updated \(lastActivityAt.formatted(date: .omitted, time: .shortened))"
+        if let pending = pendingToolCall {
+            let pendingToolName = Self.toolName(from: pending.title, fallback: nil)
+            let suppress = runState == .waitingApproval && waitingApprovalToolName == pendingToolName
+            if !suppress { Self.appendLineTo(&lines, Self.pendingToolLineStatic(from: pending)) }
+        }
+
+        if isLoading, let preview = streamingPreview?.trimmedNonEmpty {
+            Self.appendLineTo(&lines, AgentTurnLine(id: "streaming-preview", kind: .reasoning, text: preview))
+        }
+
+        if let finalMessage = turn.finalMessage?.trimmedNonEmpty {
+            Self.appendLineTo(&lines, AgentTurnLine(id: "task-final", kind: .final, text: finalMessage))
+        }
+
+        if let failureMessage = turn.failureMessage?.trimmedNonEmpty {
+            if !lines.contains(where: { $0.text == failureMessage || $0.text.contains(failureMessage) }) {
+                Self.appendLineTo(&lines, AgentTurnLine(id: "task-failure", kind: .failure, text: failureMessage))
+            }
+        }
+
+        if lines.isEmpty, let error = errorMessage?.trimmedNonEmpty {
+            Self.appendLineTo(&lines, AgentTurnLine(id: "session-error", kind: .failure, text: error))
+        }
+
+        return AgentTurnMessage(id: turn.id, userText: userText, assistantLines: lines)
     }
 
-    var latestDisplayMessage: ConversationMessage? {
-        if isLoading,
-           let lastMessage = messages.last,
-           lastMessage.role == .assistant {
-            return lastMessage
-        }
+    private static func pendingToolLineStatic(from step: AgentStepRecord) -> AgentTurnLine {
+        let toolName = Self.toolName(from: step.title, fallback: nil)
+        let detail = Self.combinedToolDetail(toolName: toolName, callDetail: step.detail.trimmedNonEmpty, resultDetail: nil)
+        return AgentTurnLine(id: "step-\(step.index)-tool-pending", kind: .tool(name: toolName, status: .running), text: detail)
+    }
 
-        if let latestAssistant = messages.last(where: { $0.role == .assistant && $0.rawText.trimmedNonEmpty != nil }) {
-            return latestAssistant
-        }
+    private static func appendLineTo(_ lines: inout [AgentTurnLine], _ candidate: AgentTurnLine) {
+        guard candidate.text.trimmedNonEmpty != nil else { return }
+        if case .final = candidate.kind, let last = lines.last, case .reasoning = last.kind, last.text == candidate.text { _ = lines.popLast() }
+        if case .failure = candidate.kind, let last = lines.last, case .reasoning = last.kind, last.text == candidate.text { _ = lines.popLast() }
+        if let last = lines.last, last.text == candidate.text, last.kind == candidate.kind { return }
+        if lines.contains(where: { $0.id == candidate.id }) { return }
+        lines.append(candidate)
+    }
 
-        return messages.last
+    private static func makeConversationContext(from turns: [ConversationTurn]) -> [ChatCompletionsMessageRequest] {
+        let messages = turns
+            .filter { $0.runState == .completed }
+            .flatMap { turn -> [ChatCompletionsMessageRequest] in
+                guard let finalMessage = turn.finalMessage?.trimmedNonEmpty else { return [] }
+                return [
+                    ChatCompletionsMessageRequest(role: "user", content: turn.goal),
+                    ChatCompletionsMessageRequest(role: "assistant", content: finalMessage)
+                ]
+            }
+        return Array(messages.suffix(24))
+    }
+
+    var compactRuntimeValueText: String {
+        switch runState {
+        case .idle:
+            return compactStatusValueText
+        case .planning:
+            return "Plan"
+        case .executing:
+            return "Run"
+        case .waitingApproval:
+            return "Approve"
+        case .completed:
+            return "Done"
+        case .failed:
+            return "Fail"
+        case .cancelled:
+            return "Stop"
+        }
+    }
+
+    var compactRuntimeAccessibilityLabel: String {
+        switch runState {
+        case .idle:
+            return compactStatusAccessibilityLabel
+        case .planning:
+            return "Agent is planning"
+        case .executing:
+            return "Agent is executing"
+        case .waitingApproval:
+            return "Agent waiting for approval"
+        case .completed:
+            return "Agent task completed"
+        case .failed:
+            return "Agent task failed"
+        case .cancelled:
+            return "Agent task cancelled"
+        }
+    }
+
+    var isTurnInProgress: Bool {
+        runState == .planning || runState == .executing || runState == .waitingApproval
     }
 
     func requestInputFocus() {
@@ -156,128 +468,393 @@ final class AgentSessionModel {
         refreshCompactStatusSnapshot()
         startCompactStatusRefreshLoop()
 
-        systemPrompt = SystemPromptProvider.load()
-        ensureSystemPromptAtConversationStart()
+        promptSet = Self.loadPromptSet()
 
-        client = LLMClient.makeDefault(journal: journal)
+        client = LLMClient.makeDefault()
+        var reloadedErrors: [String] = []
         if client == nil {
-            errorMessage = Self.clientInitializationError
-            return
+            reloadedErrors.append(Self.clientInitializationError)
         }
-
-        if errorMessage == Self.clientInitializationError {
+        if promptSet == nil {
+            reloadedErrors.append(Self.promptInitializationErrorMessage())
+        }
+        if reloadedErrors.isEmpty {
             errorMessage = nil
+        } else {
+            errorMessage = reloadedErrors.joined(separator: "\n")
         }
     }
 
     func sendPrompt() async {
-        let cleanPrompt = trimmedPrompt
-        guard cleanPrompt.isEmpty == false else { return }
+        await startTaskFromPrompt()
+    }
+
+    func startTaskFromPrompt() async {
+        let cleanGoal = trimmedPrompt
+        guard cleanGoal.isEmpty == false else {
+            return
+        }
 
         guard let client else {
             errorMessage = Self.clientInitializationError
             return
         }
 
-        await recordUserMessage(cleanPrompt)
+        guard let promptSet else {
+            errorMessage = Self.promptInitializationErrorMessage()
+            return
+        }
 
-        isLoading = true
+        runTask?.cancel()
+        resolveApprovalContinuation(with: false)
+        archiveCurrentTurnIfNeeded()
+
+        let turn = ConversationTurn(goal: cleanGoal, runState: .planning)
+        currentTurn = turn
+        pendingApproval = nil
+        streamingResponsePreview = nil
+        runState = .planning
+        runStateDetail = "Planning task"
         errorMessage = nil
+        isLoading = true
+        lastActivityAt = .now
+        prompt = ""
 
-        defer {
-            isLoading = false
-        }
-
-        let assistantMessageID = appendDisplayMessage(role: .assistant, text: "")
-
-        do {
-            let assistantText = try await streamAssistantMessage(
-                using: client,
-                assistantMessageID: assistantMessageID
-            )
-            await finalizeAssistantMessage(assistantText)
-            prompt = ""
-        } catch {
-            handleSendError(error, assistantMessageID: assistantMessageID)
-        }
-    }
-
-    private func recordUserMessage(_ content: String) async {
-        appendDisplayMessage(role: .user, text: content)
-        conversationMessages.append(ChatCompletionsMessageRequest(role: "user", content: content))
-        await journal?.logConversationMessage(role: "user", content: content)
-    }
-
-    private func streamAssistantMessage(
-        using client: LLMClient,
-        assistantMessageID: UUID
-    ) async throws -> String {
-        try await client.streamReply(messages: conversationMessages) { [weak self] delta in
-            await self?.appendAssistantDelta(delta, messageID: assistantMessageID)
-        }
-
-        guard let assistantText = messageText(for: assistantMessageID)?.trimmedNonEmpty else {
-            removeMessage(id: assistantMessageID)
-            throw LLMClientError.emptyModelResponse
-        }
-
-        return assistantText
-    }
-
-    private func finalizeAssistantMessage(_ assistantText: String) async {
-        conversationMessages.append(
-            ChatCompletionsMessageRequest(role: "assistant", content: assistantText)
+        await store?.saveTurn(turn)
+        let taskID = turn.id
+        let goal = cleanGoal
+        let conversationContextSnapshot = Array(conversationContext.suffix(24))
+        let orchestrator = AgentOrchestrator(
+            client: client,
+            systemPrompt: promptSet.system,
+            toolRegistry: toolRegistry,
+            configuration: runtimeConfiguration
         )
-        await journal?.logConversationMessage(role: "assistant", content: assistantText)
-    }
+        let recentMemory = store?.loadRecentTurns(limit: 5, excludingID: taskID) ?? []
 
-    private func handleSendError(_ error: Error, assistantMessageID: UUID) {
-        if let currentText = messageText(for: assistantMessageID), currentText.trimmedNonEmpty == nil {
-            removeMessage(id: assistantMessageID)
-        }
-        errorMessage = error.localizedDescription
-        lastActivityAt = Date.now
-    }
-
-    private func appendAssistantDelta(_ delta: String, messageID: UUID) {
-        guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
-        messages[index].append(delta: delta)
-        lastActivityAt = Date.now
-    }
-
-    @discardableResult
-    private func appendDisplayMessage(role: ConversationMessageRole, text: String) -> UUID {
-        let message = ConversationMessage(role: role, rawText: text)
-        messages.append(message)
-        lastActivityAt = Date.now
-        return message.id
-    }
-
-    private func messageText(for messageID: UUID) -> String? {
-        messages.first(where: { $0.id == messageID })?.rawText
-    }
-
-    private func removeMessage(id: UUID) {
-        messages.removeAll(where: { $0.id == id })
-    }
-
-    private func restoreConversationHistory() async {
-        guard let journal else { return }
-
-        let history = await journal.loadConversationMessages()
-        conversationMessages = [Self.makeSystemMessage(content: systemPrompt)] + history.filter { $0.role != "system" }
-
-        messages = history.compactMap { message in
-            guard let role = ConversationMessageRole(rawValue: message.role) else {
-                return nil
+        runTask = Task { [weak self] in
+            guard let self else {
+                return
             }
 
-            return ConversationMessage(role: role, rawText: message.content)
+            let outcome = await orchestrator.runTask(
+                taskID: taskID,
+                goal: goal,
+                conversationContext: conversationContextSnapshot,
+                recentMemory: recentMemory,
+                onEvent: { event in
+                    await MainActor.run {
+                        self.consume(event: event, taskID: taskID)
+                    }
+                },
+                requestApproval: { approval in
+                    await MainActor.run {
+                        self.pendingApproval = approval
+                        self.runState = .waitingApproval
+                        self.runStateDetail = "Awaiting confirmation for \(approval.call.name)"
+                        self.isLoading = false
+                        self.lastActivityAt = .now
+                    }
+
+                    let approved = await self.waitForApprovalDecision()
+
+                    return approved
+                }
+            )
+
+            await MainActor.run {
+                self.finishTask(taskID: taskID, userGoal: goal, outcome: outcome)
+            }
+        }
+    }
+
+    func cancelTaskRun() {
+        runTask?.cancel()
+        runTask = nil
+        resolveApprovalContinuation(with: false)
+
+        pendingApproval = nil
+        streamingResponsePreview = nil
+        isLoading = false
+        runState = .cancelled
+        runStateDetail = "Cancelled"
+        lastActivityAt = .now
+
+        if var currentTurn {
+            currentTurn.runState = .cancelled
+            currentTurn.failureMessage = "Task cancelled"
+            currentTurn.completedAt = .now
+            self.currentTurn = currentTurn
+
+            Task {
+                await self.store?.saveTurn(currentTurn)
+            }
+        }
+    }
+
+    func resumeTaskRun() {
+        guard let currentTurn else { return }
+        guard runState == .failed || runState == .cancelled else { return }
+        prompt = currentTurn.goal
+        Task { await startTaskFromPrompt() }
+    }
+
+    func retryTaskRun() {
+        guard let currentTurn else { return }
+        prompt = currentTurn.goal
+        Task { await startTaskFromPrompt() }
+    }
+
+    func approvePendingAction() {
+        guard pendingApproval != nil else {
+            return
         }
 
-        if messages.isEmpty == false {
-            lastActivityAt = Date.now
+        pendingApproval = nil
+        streamingResponsePreview = nil
+        isLoading = true
+        runState = .executing
+        runStateDetail = "Approval granted"
+        lastActivityAt = .now
+        resolveApprovalContinuation(with: true)
+    }
+
+    func rejectPendingAction() {
+        guard pendingApproval != nil else {
+            return
         }
+
+        pendingApproval = nil
+        isLoading = false
+        runState = .failed
+        runStateDetail = "Approval rejected"
+        lastActivityAt = .now
+        resolveApprovalContinuation(with: false)
+    }
+
+    private func consume(event: AgentOrchestratorEvent, taskID: UUID) {
+        switch event {
+        case .stateChanged(let state, let detail):
+            runState = state
+            runStateDetail = detail
+            isLoading = state == .planning || state == .executing
+            lastActivityAt = .now
+
+        case .step(let step):
+            currentTurn?.steps.append(step)
+            lastActivityAt = .now
+
+        case .approvalRequested(let approval):
+            pendingApproval = approval
+            runState = .waitingApproval
+            runStateDetail = "Waiting for approval"
+            isLoading = false
+            lastActivityAt = .now
+
+        case .approvalResolved:
+            lastActivityAt = .now
+
+        case .toolInvocation:
+            break
+
+        case .completed(let message):
+            if var currentTurn {
+                currentTurn.runState = .completed
+                currentTurn.finalMessage = message
+                currentTurn.failureMessage = nil
+                currentTurn.completedAt = .now
+                self.currentTurn = currentTurn
+            }
+            runState = .completed
+            runStateDetail = "Completed"
+            isLoading = false
+            errorMessage = nil
+            pendingApproval = nil
+            streamingResponsePreview = nil
+            lastActivityAt = .now
+
+        case .failed(let message):
+            if var currentTurn {
+                currentTurn.runState = .failed
+                currentTurn.failureMessage = message
+                currentTurn.completedAt = .now
+                self.currentTurn = currentTurn
+            }
+            runState = .failed
+            runStateDetail = "Failed"
+            errorMessage = message
+            isLoading = false
+            pendingApproval = nil
+            streamingResponsePreview = nil
+            lastActivityAt = .now
+        }
+    }
+
+    private func finishTask(taskID: UUID, userGoal: String, outcome: AgentRunOutcome) {
+        if runState == .cancelled, currentTurn?.id == taskID {
+            return
+        }
+
+        let alreadySettledByEvent =
+            currentTurn?.id == taskID &&
+            runState == outcome.state &&
+            currentTurn?.finalMessage == outcome.finalMessage &&
+            currentTurn?.failureMessage == outcome.errorMessage
+
+        if var currentTurn, currentTurn.id == taskID, !alreadySettledByEvent {
+            currentTurn.runState = outcome.state
+            currentTurn.finalMessage = outcome.finalMessage
+            currentTurn.failureMessage = outcome.errorMessage
+            currentTurn.completedAt = .now
+            self.currentTurn = currentTurn
+        }
+
+        runTask = nil
+        errorMessage = outcome.state == .failed ? outcome.errorMessage : nil
+        runState = outcome.state
+        isLoading = false
+        pendingApproval = nil
+        if outcome.state == .completed || outcome.state == .failed || outcome.state == .cancelled {
+            streamingResponsePreview = nil
+        }
+        lastActivityAt = .now
+
+        // Update context and persist the completed turn
+        if let userText = userGoal.trimmedNonEmpty,
+           let assistantText = outcome.finalMessage?.trimmedNonEmpty ?? outcome.errorMessage?.trimmedNonEmpty {
+            conversationContext.append(ChatCompletionsMessageRequest(role: "user", content: userText))
+            conversationContext.append(ChatCompletionsMessageRequest(role: "assistant", content: assistantText))
+            conversationContext = Array(conversationContext.suffix(24))
+        }
+
+        if let completedTurn = currentTurn, completedTurn.id == taskID {
+            Task { await self.store?.saveTurn(completedTurn) }
+        }
+    }
+
+    private func waitForApprovalDecision() async -> Bool {
+        await withCheckedContinuation { continuation in
+            approvalContinuation = continuation
+        }
+    }
+
+    private func resolveApprovalContinuation(with approved: Bool) {
+        guard let approvalContinuation else {
+            return
+        }
+
+        self.approvalContinuation = nil
+        approvalContinuation.resume(returning: approved)
+    }
+
+    private func archiveCurrentTurnIfNeeded() {
+        guard let currentTurn,
+              currentTurn.goal.trimmedNonEmpty != nil else {
+            return
+        }
+
+        let hasContent = currentTurn.steps.isEmpty == false || currentTurn.runState != .idle
+        guard hasContent else { return }
+
+        archivedTurns.removeAll { $0.id == currentTurn.id }
+        archivedTurns.append(currentTurn)
+        if archivedTurns.count > 24 {
+            archivedTurns = Array(archivedTurns.suffix(24))
+        }
+    }
+
+    private func pendingToolLine(from step: AgentStepRecord) -> AgentTurnLine {
+        let toolName = Self.toolName(from: step.title, fallback: nil)
+        let detail = Self.combinedToolDetail(
+            toolName: toolName,
+            callDetail: step.detail.trimmedNonEmpty,
+            resultDetail: nil
+        )
+        return AgentTurnLine(
+            id: "step-\(step.index)-tool-pending",
+            kind: .tool(name: toolName, status: .running),
+            text: detail
+        )
+    }
+
+    private func appendLine(_ candidate: AgentTurnLine, into lines: inout [AgentTurnLine]) {
+        guard candidate.text.trimmedNonEmpty != nil else {
+            return
+        }
+
+        if case .final = candidate.kind,
+           let lastLine = lines.last,
+           case .reasoning = lastLine.kind,
+           lastLine.text == candidate.text {
+            _ = lines.popLast()
+        }
+
+        if case .failure = candidate.kind,
+           let lastLine = lines.last,
+           case .reasoning = lastLine.kind,
+           lastLine.text == candidate.text {
+            _ = lines.popLast()
+        }
+
+        if let lastLine = lines.last,
+           lastLine.text == candidate.text,
+           lastLine.kind == candidate.kind {
+            return
+        }
+
+        if lines.contains(where: { $0.id == candidate.id }) {
+            return
+        }
+
+        lines.append(candidate)
+    }
+
+    private func shouldAppendTaskFailureMessage(_ failureMessage: String, existingLines: [AgentTurnLine]) -> Bool {
+        guard failureMessage.trimmedNonEmpty != nil else {
+            return false
+        }
+
+        if existingLines.contains(where: { line in
+            line.text == failureMessage || line.text.contains(failureMessage)
+        }) {
+            return false
+        }
+
+        return true
+    }
+
+    private static func toolName(from title: String, fallback: String?) -> String {
+        for prefix in ["Call tool: ", "Tool result: ", "Tool failed: "] {
+            if let value = stripPrefix(prefix, from: title)?.trimmedNonEmpty {
+                return value
+            }
+        }
+
+        if let fallback {
+            for prefix in ["Call tool: ", "Tool result: ", "Tool failed: "] {
+                if let value = stripPrefix(prefix, from: fallback)?.trimmedNonEmpty {
+                    return value
+                }
+            }
+        }
+
+        return "tool"
+    }
+
+    private static func stripPrefix(_ prefix: String, from source: String) -> String? {
+        guard source.hasPrefix(prefix) else {
+            return nil
+        }
+
+        return String(source.dropFirst(prefix.count))
+    }
+
+    private static func combinedToolDetail(
+        toolName: String,
+        callDetail: String?,
+        resultDetail: String?
+    ) -> String {
+        toolName
     }
 
     private static func loadConfiguration(
@@ -290,13 +867,24 @@ final class AgentSessionModel {
         return configuration
     }
 
-    private func ensureSystemPromptAtConversationStart() {
-        conversationMessages.removeAll { $0.role == "system" }
-        conversationMessages.insert(Self.makeSystemMessage(content: systemPrompt), at: 0)
+    private static func loadPromptSet() -> SystemPromptProvider.PromptSet? {
+        do {
+            return try SystemPromptProvider.loadPromptSet()
+        } catch {
+            return nil
+        }
     }
 
-    private static func makeSystemMessage(content: String) -> ChatCompletionsMessageRequest {
-        ChatCompletionsMessageRequest(role: "system", content: content)
+    private static func promptInitializationErrorMessage() -> String {
+        let reason: String
+        do {
+            _ = try SystemPromptProvider.loadPromptSet()
+            reason = "Unknown prompt loading issue."
+        } catch {
+            reason = error.localizedDescription
+        }
+
+        return "\(promptInitializationErrorPrefix) \(reason)"
     }
 
     private func applyConfiguration(_ configuration: MossConfiguration?) {
@@ -316,6 +904,7 @@ final class AgentSessionModel {
         compactShowStatusIcon = configuration?.compactShowStatusIcon ?? false
         keyboardTriggerMode = configuration?.keyboardTriggerMode ?? .defaultOption
         keyboardTriggerTiming = configuration?.keyboardTriggerTiming ?? .defaultOption
+        runtimeConfiguration = configuration?.agentRuntimeConfiguration ?? .default
     }
 
     private func refreshCompactStatusSnapshot(now: Date = .now) {
@@ -335,8 +924,13 @@ final class AgentSessionModel {
                     return
                 }
 
-                self.refreshCompactStatusSnapshot()
-                let interval = self.compactStatusOption.refreshInterval
+                await MainActor.run {
+                    self.refreshCompactStatusSnapshot()
+                }
+
+                let interval = await MainActor.run {
+                    self.compactStatusOption.refreshInterval
+                }
                 try? await Task.sleep(for: interval)
             }
         }
