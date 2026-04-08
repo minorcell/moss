@@ -18,28 +18,31 @@ struct ExpandedComposerView: View {
                 .onSubmit(onSend)
                 .disabled(isRunning)
 
-            if isRunning {
-                Button("Cancel", systemImage: "stop.fill", action: model.cancelTaskRun)
-                    .buttonStyle(.plain)
-                    .symbolRenderingMode(.monochrome)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.red.opacity(0.25))
-                    .clipShape(.capsule)
-            } else {
-                Button("Run", systemImage: "arrow.up", action: onSend)
-                    .buttonStyle(.plain)
-                    .symbolRenderingMode(.monochrome)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white.opacity(canRun ? 0.95 : 0.52))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(canRun ? .white.opacity(0.18) : .white.opacity(0.08))
-                    .clipShape(.capsule)
-                    .disabled(canRun == false)
+            Group {
+                if isRunning {
+                    Button("Cancel", systemImage: "stop.fill", action: model.cancelTaskRun)
+                        .buttonStyle(.plain)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.red.opacity(0.25))
+                        .clipShape(.capsule)
+                } else {
+                    Button("Run", systemImage: "arrow.up", action: onSend)
+                        .buttonStyle(.plain)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white.opacity(canRun ? 0.95 : 0.52))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(canRun ? .white.opacity(0.18) : .white.opacity(0.08))
+                        .clipShape(.capsule)
+                        .disabled(canRun == false)
+                }
             }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isRunning)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)

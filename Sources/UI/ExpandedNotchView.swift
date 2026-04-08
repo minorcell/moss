@@ -13,22 +13,30 @@ struct ExpandedNotchView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if model.currentTurn == nil, model.isLoading == false {
                         ExpandedWelcomeView()
+                            .transition(.opacity)
                     } else {
                         AgentTaskOverviewView(model: model)
+                            .transition(.opacity)
 
                         if let approval = model.pendingApproval {
                             AgentApprovalCardView(model: model, approval: approval)
+                                .transition(.scale(scale: 0.97).combined(with: .opacity))
                         }
                     }
 
                 }
+                .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.currentTurn == nil && !model.isLoading)
+                .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.pendingApproval != nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.hidden)
-            .frame(minHeight: 150, maxHeight: 220)
+            .defaultScrollAnchor(.top)
+            .frame(height: 220)
 
             if model.runState == .failed || model.runState == .cancelled {
                 AgentRuntimeControlBarView(model: model)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.runState)
             }
 
             ExpandedComposerView(

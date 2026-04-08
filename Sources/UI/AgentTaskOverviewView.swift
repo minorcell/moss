@@ -8,12 +8,15 @@ struct AgentTaskOverviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(model.turnMessages) { turn in
                 UserTurnMessageView(text: turn.userText)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
                 MossTurnMessageView(
                     lines: turn.assistantLines,
                     isTurnRunning: turn.id == model.currentTurnTaskID && model.isTurnInProgress
                 )
+                .transition(.opacity)
             }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.88), value: model.turnMessages.map(\.id))
     }
 }
 
@@ -40,12 +43,12 @@ private struct MossTurnMessageView: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 8) {
-                if lines.isEmpty == false {
-                    ForEach(lines) { line in
-                        AgentTurnLineRowView(line: line)
-                    }
+                ForEach(lines) { line in
+                    AgentTurnLineRowView(line: line)
+                        .transition(.opacity.combined(with: .offset(y: 2)))
                 }
             }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: lines.map(\.id))
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: 0)
@@ -63,15 +66,17 @@ private struct TurnRunningLogoView: View {
             .rotationEffect(.degrees(isRotating ? 360 : 0))
             .animation(
                 isRunning
-                    ? .timingCurve(0.36, 0.0, 0.64, 1.0, duration: 1.2).repeatForever(autoreverses: false)
-                    : .linear(duration: 0),
+                    ? .spring(duration: 1.2).repeatForever(autoreverses: false)
+                    : .spring(duration: 0.2),
                 value: isRotating
             )
             .onAppear {
                 isRotating = isRunning
             }
             .onChange(of: isRunning) { _, newValue in
-                isRotating = newValue
+                withAnimation(.spring(duration: 0.2)) {
+                    isRotating = newValue
+                }
             }
     }
 }
@@ -86,16 +91,19 @@ private struct AgentTurnLineRowView: View {
                 Image(systemName: iconName)
                     .font(.caption2)
                     .foregroundStyle(iconColor)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: line.kind)
                 Text(name)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
             }
+            .transition(.opacity.combined(with: .scale(scale: 0.95)))
         case .reasoning, .final, .failure:
             Text(line.text)
                 .font(.callout)
                 .foregroundStyle(textColor)
                 .lineSpacing(3)
                 .textSelection(.enabled)
+                .transition(.opacity.combined(with: .offset(y: 2)))
         }
     }
 

@@ -167,7 +167,7 @@ final class AgentSessionModel {
         if let current = currentTurnMessage {
             messages.append(current)
         }
-        return messages
+        return Array(messages.suffix(3))
     }
 
     var currentTurnTaskID: UUID? {
