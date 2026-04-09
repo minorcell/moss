@@ -408,10 +408,6 @@ final class AgentSessionModel {
 
     private static func appendLineTo(_ lines: inout [AgentTurnLine], _ candidate: AgentTurnLine) {
         guard candidate.text.trimmedNonEmpty != nil else { return }
-        if case .final = candidate.kind, let last = lines.last, case .reasoning = last.kind, last.text == candidate.text { _ = lines.popLast() }
-        if case .failure = candidate.kind, let last = lines.last, case .reasoning = last.kind, last.text == candidate.text { _ = lines.popLast() }
-        if let last = lines.last, last.text == candidate.text, last.kind == candidate.kind { return }
-        if lines.contains(where: { $0.id == candidate.id }) { return }
         lines.append(candidate)
     }
 
@@ -939,30 +935,6 @@ final class AgentSessionModel {
 
     private func appendLine(_ candidate: AgentTurnLine, into lines: inout [AgentTurnLine]) {
         guard candidate.text.trimmedNonEmpty != nil else {
-            return
-        }
-
-        if case .final = candidate.kind,
-           let lastLine = lines.last,
-           case .reasoning = lastLine.kind,
-           lastLine.text == candidate.text {
-            _ = lines.popLast()
-        }
-
-        if case .failure = candidate.kind,
-           let lastLine = lines.last,
-           case .reasoning = lastLine.kind,
-           lastLine.text == candidate.text {
-            _ = lines.popLast()
-        }
-
-        if let lastLine = lines.last,
-           lastLine.text == candidate.text,
-           lastLine.kind == candidate.kind {
-            return
-        }
-
-        if lines.contains(where: { $0.id == candidate.id }) {
             return
         }
 
