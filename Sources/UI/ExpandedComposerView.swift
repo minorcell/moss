@@ -8,7 +8,7 @@ struct ExpandedComposerView: View {
 
     var body: some View {
         let isRunning = model.isLoading || model.runState == .waitingApproval
-        let canRun = model.trimmedPrompt.isEmpty == false && isRunning == false
+        let canRun = !model.trimmedPrompt.isEmpty && !isRunning
 
         HStack(spacing: 10) {
             TextField("Describe a task for Moss...", text: $model.prompt)
@@ -39,7 +39,7 @@ struct ExpandedComposerView: View {
                         .padding(.vertical, 8)
                         .background(canRun ? .white.opacity(0.18) : .white.opacity(0.08))
                         .clipShape(.capsule)
-                        .disabled(canRun == false)
+                        .disabled(!canRun)
                 }
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isRunning)

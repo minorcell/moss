@@ -11,7 +11,7 @@ struct ExpandedNotchView: View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if model.currentTurn == nil, model.isLoading == false {
+                    if model.currentTurn == nil, !model.isLoading {
                         ExpandedWelcomeView()
                             .transition(.opacity)
                     } else {

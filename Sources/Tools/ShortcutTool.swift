@@ -34,7 +34,7 @@ struct ListShortcutsTool: AgentTool {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
-        guard names.isEmpty == false else {
+        guard !names.isEmpty else {
             let msg = "No Shortcuts found on this Mac."
             return AgentToolExecutionResult(summary: msg, rawOutput: msg)
         }

@@ -36,7 +36,7 @@ final class SettingsWindowController: NSWindowController {
         viewModel.reloadAll()
 
         guard let window else { return }
-        if window.isVisible == false {
+        if !window.isVisible {
             window.center()
         }
 

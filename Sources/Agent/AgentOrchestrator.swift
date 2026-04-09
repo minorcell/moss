@@ -39,7 +39,7 @@ actor AgentOrchestrator {
         )
 
         for iteration in 1...configuration.clampedMaxSteps {
-            guard Task.isCancelled == false else {
+            guard !Task.isCancelled else {
                 _ = stateMachine.transition(to: .cancelled)
                 await onEvent(.stateChanged(.cancelled, detail: "Task cancelled"))
                 return AgentRunOutcome(state: .cancelled, finalMessage: nil, errorMessage: "Task cancelled")
@@ -71,7 +71,7 @@ actor AgentOrchestrator {
                 let assistantText = completion.assistantText?.trimmedNonEmpty
                 let toolCalls = completion.toolCalls
 
-                if let assistantText, toolCalls.isEmpty == false {
+                if let assistantText, !toolCalls.isEmpty {
                     let reasoningStep = AgentStepRecord(
                         index: nextStepIndex,
                         kind: .reasoning,
@@ -158,7 +158,7 @@ actor AgentOrchestrator {
                         let approved = await requestApproval(approval)
                         await onEvent(.approvalResolved(approvalID: approval.id, approved: approved))
 
-                        if approved == false {
+                        if !approved {
                             let rejectionMessage = "User rejected tool call: \(call.name)"
                             let rejectedStep = AgentStepRecord(
                                 index: nextStepIndex,
@@ -324,7 +324,7 @@ actor AgentOrchestrator {
             )
         )
 
-        if conversationContext.isEmpty == false {
+        if !conversationContext.isEmpty {
             messages.append(contentsOf: conversationContext)
         }
 

@@ -31,7 +31,7 @@ struct ResponsesAPIResponse: Decodable, Sendable {
             .compactMap(\.text)
             .compactMap(\.trimmedNonEmpty)
 
-        guard let fragments, fragments.isEmpty == false else {
+        guard let fragments, !fragments.isEmpty else {
             return nil
         }
 

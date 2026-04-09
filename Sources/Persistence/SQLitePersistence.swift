@@ -219,7 +219,7 @@ enum SQLitePersistence {
 
     private static func migrateSchema(db: OpaquePointer) throws {
         // Rename configuration → settings (preserves user data)
-        if try tableExists(db: db, name: "configuration") && tableExists(db: db, name: "settings") == false {
+        if try tableExists(db: db, name: "configuration") && !tableExists(db: db, name: "settings") {
             try execute(db: db, sql: "ALTER TABLE configuration RENAME TO settings;")
             // Migrate current_provider_id → providers.is_current
             try execute(db: db, sql: """
@@ -268,7 +268,7 @@ enum SQLitePersistence {
         column: String,
         definition: String
     ) throws {
-        guard try tableHasColumn(db: db, table: table, column: column) == false else {
+        guard !(try tableHasColumn(db: db, table: table, column: column)) else {
             return
         }
 

@@ -19,7 +19,7 @@ struct LLMConfiguration: Sendable {
         }
 
         let rawKey = environment[provider.envAPIKey]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let apiKey = rawKey, apiKey.isEmpty == false else {
+        guard let apiKey = rawKey, !apiKey.isEmpty else {
             return nil
         }
 

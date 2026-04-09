@@ -318,7 +318,7 @@ enum CompactSystemStatusProvider {
             let isUp = (flags & IFF_UP) != 0
             let isRunning = (flags & IFF_RUNNING) != 0
             let isLoopback = (flags & IFF_LOOPBACK) != 0
-            guard isUp, isRunning, isLoopback == false else {
+            guard isUp, isRunning, !isLoopback else {
                 current = node.pointee.ifa_next
                 continue
             }

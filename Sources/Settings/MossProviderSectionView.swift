@@ -83,7 +83,7 @@ struct MossProviderSectionView: View {
                                     viewModel.removeSelectedProvider()
                                 }
                                 .buttonStyle(SettingsButtonStyle())
-                                .disabled(viewModel.canRemoveProvider == false)
+                                .disabled(!viewModel.canRemoveProvider)
 
                                 Spacer(minLength: 0)
 

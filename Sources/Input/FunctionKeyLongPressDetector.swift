@@ -82,8 +82,8 @@ final class FunctionKeyLongPressDetector {
             guard let self else { return }
 
             try? await Task.sleep(for: triggerDuration)
-            guard Task.isCancelled == false else { return }
-            guard self.isTriggerPressed, self.didTriggerCurrentPress == false else { return }
+            guard !Task.isCancelled else { return }
+            guard self.isTriggerPressed, !self.didTriggerCurrentPress else { return }
 
             self.didTriggerCurrentPress = true
             self.onLongPress()

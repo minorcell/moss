@@ -70,17 +70,10 @@ final class AgentSessionModel {
         if promptSet == nil {
             startupErrors.append(Self.promptInitializationErrorMessage())
         }
-        if startupErrors.isEmpty == false {
+        if !startupErrors.isEmpty {
             errorMessage = startupErrors.joined(separator: "\n")
         }
 
-        Task { [weak self] in
-            guard let self, let store else { return }
-            let turns = store.loadRecentTurns(limit: 24)
-            await MainActor.run {
-                self.archivedTurns = turns.filter { $0.runState != .planning && $0.runState != .executing }
-            }
-        }
     }
 
     var trimmedPrompt: String {
@@ -92,7 +85,7 @@ final class AgentSessionModel {
     }
 
     var canSubmitGoal: Bool {
-        trimmedPrompt.isEmpty == false && isLoading == false
+        !trimmedPrompt.isEmpty && !isLoading
     }
 
     var statusTitle: String {
@@ -184,7 +177,7 @@ final class AgentSessionModel {
         }
 
         let lines = assistantTurnLines
-        if lines.isEmpty, isTurnInProgress == false, currentTurn.runState == .idle {
+        if lines.isEmpty, !isTurnInProgress, currentTurn.runState == .idle {
             return nil
         }
 
@@ -274,7 +267,7 @@ final class AgentSessionModel {
                 runState == .waitingApproval &&
                 waitingApprovalToolName == pendingToolName
 
-            if shouldSuppressPendingToolLine == false {
+            if !shouldSuppressPendingToolLine {
                 appendLine(pendingToolLine(from: pendingToolCall), into: &lines)
             }
         }
@@ -476,6 +469,13 @@ final class AgentSessionModel {
 
     func startSession() {
         conversationContext = []
+        archivedTurns = []
+        currentTurn = nil
+        runState = .idle
+        runStateDetail = "Idle"
+        errorMessage = nil
+        streamingResponsePreview = nil
+        pendingApproval = nil
     }
 
     func sendPrompt() async {
@@ -484,7 +484,7 @@ final class AgentSessionModel {
 
     func startTaskFromPrompt() async {
         let cleanGoal = trimmedPrompt
-        guard cleanGoal.isEmpty == false else {
+        guard !cleanGoal.isEmpty else {
             return
         }
 
@@ -746,7 +746,7 @@ final class AgentSessionModel {
             return
         }
 
-        let hasContent = currentTurn.steps.isEmpty == false || currentTurn.runState != .idle
+        let hasContent = !currentTurn.steps.isEmpty || currentTurn.runState != .idle
         guard hasContent else { return }
 
         archivedTurns.removeAll { $0.id == currentTurn.id }
@@ -853,19 +853,11 @@ final class AgentSessionModel {
     private static func loadConfiguration(
         configurationStore: SQLiteConfigurationStore = .init()
     ) -> MossConfiguration? {
-        guard let configuration = try? configurationStore.loadOrCreate() else {
-            return nil
-        }
-
-        return configuration
+        try? configurationStore.loadOrCreate()
     }
 
     private static func loadPromptSet() -> SystemPromptProvider.PromptSet? {
-        do {
-            return try SystemPromptProvider.loadPromptSet()
-        } catch {
-            return nil
-        }
+        try? SystemPromptProvider.loadPromptSet()
     }
 
     private static func promptInitializationErrorMessage() -> String {
@@ -914,7 +906,7 @@ final class AgentSessionModel {
     private func startCompactStatusRefreshLoop() {
         compactStatusRefreshTask?.cancel()
         compactStatusRefreshTask = Task { [weak self] in
-            while Task.isCancelled == false {
+            while !Task.isCancelled {
                 guard let self else {
                     return
                 }

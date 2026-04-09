@@ -22,7 +22,7 @@ struct SQLiteConfigurationStore {
 
     private func loadConfiguration(from db: OpaquePointer) throws -> MossConfiguration? {
         let providers = try loadProviders(from: db)
-        guard providers.isEmpty == false else { return nil }
+        guard !providers.isEmpty else { return nil }
 
         let sql = """
         SELECT compact_status,

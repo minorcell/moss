@@ -115,7 +115,7 @@ final class MossSettingsViewModel {
     }
 
     var isSelectedProviderCurrent: Bool {
-        selectedProviderID == currentProviderID && selectedProviderID.isEmpty == false
+        selectedProviderID == currentProviderID && !selectedProviderID.isEmpty
     }
 
     var saveButtonSymbolName: String {
@@ -262,7 +262,7 @@ final class MossSettingsViewModel {
     }
 
     private func validateProvidersForSave() -> Bool {
-        guard providers.isEmpty == false else {
+        guard !providers.isEmpty else {
             setError("At least one provider is required.")
             return false
         }

@@ -19,7 +19,7 @@ struct AgentToolCall: Sendable {
     }
 
     var argumentsSummary: String {
-        guard arguments.isEmpty == false else {
+        guard !arguments.isEmpty else {
             return "{}"
         }
 

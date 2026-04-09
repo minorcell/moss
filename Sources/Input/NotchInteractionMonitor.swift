@@ -117,13 +117,13 @@ final class NotchInteractionMonitor {
             }
 
             try? await Task.sleep(for: self.autoCollapseDelay)
-            guard Task.isCancelled == false else { return }
+            guard !Task.isCancelled else { return }
             guard self.isExpandedProvider() else { return }
-            guard self.shouldPreventAutoCollapse() == false else { return }
+            guard !self.shouldPreventAutoCollapse() else { return }
             guard let window = self.windowProvider(), window.isVisible else { return }
 
             let mouseLocation = NSEvent.mouseLocation
-            guard window.frame.contains(mouseLocation) == false else { return }
+            guard !window.frame.contains(mouseLocation) else { return }
 
             self.onCollapseRequest()
         }
@@ -147,7 +147,7 @@ final class NotchInteractionMonitor {
             return
         }
 
-        guard shouldPreventAutoCollapse() == false else {
+        guard !shouldPreventAutoCollapse() else {
             cancelPendingAutoCollapse()
             return
         }

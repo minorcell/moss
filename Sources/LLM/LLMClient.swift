@@ -109,7 +109,7 @@ actor LLMClient {
         let assistantText = choice.message.content?.textValue?.trimmedNonEmpty
         let toolCalls = try (choice.message.toolCalls ?? []).map(parseAgentToolCall)
 
-        guard assistantText != nil || toolCalls.isEmpty == false else {
+        guard assistantText != nil || !toolCalls.isEmpty else {
             throw LLMClientError.emptyModelResponse
         }
 
@@ -123,7 +123,7 @@ actor LLMClient {
         let callID = call.id?.trimmedNonEmpty ?? UUID().uuidString
         let callName = call.function.name.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard callName.isEmpty == false else {
+        guard !callName.isEmpty else {
             throw LLMClientError.decodingFailure("Tool call missing function name.")
         }
 
@@ -139,7 +139,7 @@ actor LLMClient {
 
     private func parseArgumentsJSON(_ rawArguments: String) throws -> [String: String] {
         let trimmed = rawArguments.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.isEmpty == false else {
+        guard !trimmed.isEmpty else {
             return [:]
         }
 
@@ -169,7 +169,7 @@ actor LLMClient {
                 .compactMap { $0.delta.content?.textValue }
                 .joined()
 
-            if delta.isEmpty == false {
+            if !delta.isEmpty {
                 hasStreamedContent = true
                 await onDelta(delta)
             }
@@ -196,7 +196,7 @@ actor LLMClient {
         try await stream(path: "responses", body: requestBody) { payload in
             let event = try JSONDecoder().decode(ResponsesStreamEvent.self, from: payload)
 
-            if let delta = event.delta, delta.isEmpty == false {
+            if let delta = event.delta, !delta.isEmpty {
                 hasStreamedContent = true
                 await onDelta(delta)
                 return
@@ -205,7 +205,7 @@ actor LLMClient {
             if let type = event.type,
                type.contains("delta"),
                let textDelta = event.text,
-               textDelta.isEmpty == false {
+               !textDelta.isEmpty {
                 hasStreamedContent = true
                 await onDelta(textDelta)
                 return
@@ -226,7 +226,7 @@ actor LLMClient {
             }
         }
 
-        if hasStreamedContent == false {
+        if !hasStreamedContent {
             guard let fallbackText else {
                 throw LLMClientError.emptyModelResponse
             }
@@ -250,27 +250,22 @@ actor LLMClient {
         let encodedBody = try JSONEncoder().encode(body)
         let request = try makeRequest(path: path, body: encodedBody)
 
+        let (data, response) = try await session.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw LLMClientError.invalidResponse
+        }
+
+        let responseText = String(data: data, encoding: .utf8) ?? ""
+
+        if !(200..<300).contains(httpResponse.statusCode) {
+            throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
+        }
+
         do {
-            let (data, response) = try await session.data(for: request)
-
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw LLMClientError.invalidResponse
-            }
-
-            let responseText = String(data: data, encoding: .utf8) ?? ""
-
-            if (200..<300).contains(httpResponse.statusCode) == false {
-                throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
-            }
-
-            do {
-                return try JSONDecoder().decode(Response.self, from: data)
-            } catch {
-                throw LLMClientError.decodingFailure(error.localizedDescription)
-            }
+            return try JSONDecoder().decode(Response.self, from: data)
         } catch {
-            if error is CancellationError { throw error }
-            throw error
+            throw LLMClientError.decodingFailure(error.localizedDescription)
         }
     }
 
@@ -282,30 +277,21 @@ actor LLMClient {
         let encodedBody = try JSONEncoder().encode(body)
         let request = try makeRequest(path: path, body: encodedBody)
 
-        do {
-            let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
 
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw LLMClientError.invalidResponse
-            }
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw LLMClientError.invalidResponse
+        }
 
-            if (200..<300).contains(httpResponse.statusCode) == false {
-                var responseData = Data()
-                for try await byte in bytes { responseData.append(byte) }
-                let responseText = String(data: responseData, encoding: .utf8) ?? ""
-                throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
-            }
+        if !(200..<300).contains(httpResponse.statusCode) {
+            var responseData = Data()
+            for try await byte in bytes { responseData.append(byte) }
+            let responseText = String(data: responseData, encoding: .utf8) ?? ""
+            throw LLMClientError.nonSuccessfulHTTPStatus(httpResponse.statusCode, responseText)
+        }
 
-            do {
-                try await consumeStream(bytes: bytes) { payload in
-                    try await onPayload(payload)
-                }
-            } catch {
-                throw error
-            }
-        } catch {
-            if error is CancellationError { throw error }
-            throw error
+        try await consumeStream(bytes: bytes) { payload in
+            try await onPayload(payload)
         }
     }
 
@@ -317,7 +303,7 @@ actor LLMClient {
 
         for try await line in bytes.lines {
             let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmedLine.isEmpty == false else { continue }
+            guard !trimmedLine.isEmpty else { continue }
 
             let payloadText: String
             if trimmedLine.hasPrefix("data:") {
@@ -326,7 +312,7 @@ actor LLMClient {
                 payloadText = trimmedLine
             }
 
-            guard payloadText.isEmpty == false else { continue }
+            guard !payloadText.isEmpty else { continue }
             if payloadText == "[DONE]" { break }
 
             guard let firstCharacter = payloadText.first,
@@ -342,7 +328,7 @@ actor LLMClient {
             didReceivePayload = true
         }
 
-        if didReceivePayload == false {
+        if !didReceivePayload {
             throw LLMClientError.emptyModelResponse
         }
     }
