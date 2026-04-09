@@ -15,7 +15,10 @@ final class VoiceSynthesisService {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/say")
         let wpm = max(100, min(400, Int((rate * 400).rounded())))
-        process.arguments = ["-r", "\(wpm)", text + " [[slnc 400]]"]
+        let normalizedText = text
+            .replacing("\n\n", with: " [[slnc 300]] ")
+            .replacing("\n", with: " ")
+        process.arguments = ["-r", "\(wpm)", normalizedText + " [[slnc 400]]"]
         process.terminationHandler = { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.isSpeaking = false
