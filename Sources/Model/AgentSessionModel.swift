@@ -7,6 +7,10 @@ import Observation
 final class AgentSessionModel {
     private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/storage.sqlite3 and the environment variable declared in env_api_key."
     private static let promptInitializationErrorPrefix = "Prompt configuration failed."
+    private static let maxConversationMessages = 24
+    private static let maxArchivedTurns = 24
+    private static let fullResumeThreshold: TimeInterval = 2 * 60
+    private static let resumeContextTurns = 3
 
     var prompt = ""
     var errorMessage: String?
@@ -45,6 +49,8 @@ final class AgentSessionModel {
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
     private var compactStatusRefreshTask: Task<Void, Never>?
     private var conversationContext: [ChatCompletionsMessageRequest] = []
+    private var lastCollapsedAt: Date?
+    private var sessionMemoryMinutes = 7
     let voiceSynthesis = VoiceSynthesisService()
     private var voiceSpeakEnabled: Bool = false
     private var voiceSpeakRate: Double = 0.5
@@ -468,11 +474,49 @@ final class AgentSessionModel {
     }
 
     func startSession() {
+        fullReset()
+    }
+
+    func onCollapse(at date: Date = .now) {
+        lastCollapsedAt = date
+    }
+
+    func resumeOrStartSession(memoryMinutes: Int? = nil, now: Date = .now) {
+        resetRuntimeState()
+        normalizeCurrentTurnForResume()
+
+        guard let lastCollapsedAt else {
+            fullReset()
+            return
+        }
+
+        let elapsed = now.timeIntervalSince(lastCollapsedAt)
+        let effectiveMemoryMinutes = max(1, min(60, memoryMinutes ?? sessionMemoryMinutes))
+        let memoryThreshold = TimeInterval(effectiveMemoryMinutes) * 60
+
+        if elapsed < Self.fullResumeThreshold {
+            return
+        }
+
+        if elapsed < memoryThreshold {
+            trimContext(keepTurns: Self.resumeContextTurns)
+            return
+        }
+
+        fullReset()
+    }
+
+    private func fullReset() {
         conversationContext = []
         archivedTurns = []
         currentTurn = nil
+        resetRuntimeState()
+    }
+
+    private func resetRuntimeState() {
         runState = .idle
         runStateDetail = "Idle"
+        isLoading = false
         errorMessage = nil
         streamingResponsePreview = nil
         pendingApproval = nil
@@ -517,7 +561,7 @@ final class AgentSessionModel {
         await store?.saveTurn(turn)
         let taskID = turn.id
         let goal = cleanGoal
-        let conversationContextSnapshot = Array(conversationContext.suffix(24))
+        let conversationContextSnapshot = Array(conversationContext.suffix(Self.maxConversationMessages))
         let orchestrator = AgentOrchestrator(
             client: client,
             systemPrompt: promptSet.system,
@@ -726,7 +770,7 @@ final class AgentSessionModel {
            let assistantText = outcome.finalMessage?.trimmedNonEmpty ?? outcome.errorMessage?.trimmedNonEmpty {
             conversationContext.append(ChatCompletionsMessageRequest(role: "user", content: userText))
             conversationContext.append(ChatCompletionsMessageRequest(role: "assistant", content: assistantText))
-            conversationContext = Array(conversationContext.suffix(24))
+            conversationContext = Array(conversationContext.suffix(Self.maxConversationMessages))
         }
 
         if let completedTurn = currentTurn, completedTurn.id == taskID {
@@ -760,8 +804,73 @@ final class AgentSessionModel {
 
         archivedTurns.removeAll { $0.id == currentTurn.id }
         archivedTurns.append(currentTurn)
-        if archivedTurns.count > 24 {
-            archivedTurns = Array(archivedTurns.suffix(24))
+        if archivedTurns.count > Self.maxArchivedTurns {
+            archivedTurns = Array(archivedTurns.suffix(Self.maxArchivedTurns))
+        }
+    }
+
+    private func normalizeCurrentTurnForResume() {
+        guard let currentTurn else {
+            return
+        }
+
+        if Self.isTurnCompleted(currentTurn) {
+            archiveCurrentTurnIfNeeded()
+        }
+
+        self.currentTurn = nil
+    }
+
+    private func trimContext(keepTurns: Int) {
+        guard keepTurns > 0 else {
+            fullReset()
+            return
+        }
+
+        let recentTurns = Array(archivedTurns.suffix(keepTurns))
+        guard !recentTurns.isEmpty else {
+            fullReset()
+            return
+        }
+
+        let completeTurns = recentTurns.filter(Self.turnHasCompleteContext)
+        let rebuiltContext = Self.makeConversationContext(from: completeTurns)
+
+        guard !completeTurns.isEmpty, !rebuiltContext.isEmpty else {
+            fullReset()
+            return
+        }
+
+        archivedTurns = completeTurns
+        conversationContext = Array(rebuiltContext.suffix(Self.maxConversationMessages))
+    }
+
+    private static func turnHasCompleteContext(_ turn: ConversationTurn) -> Bool {
+        turn.goal.trimmedNonEmpty != nil &&
+            (turn.finalMessage?.trimmedNonEmpty ?? turn.failureMessage?.trimmedNonEmpty) != nil
+    }
+
+    private static func makeConversationContext(from turns: [ConversationTurn]) -> [ChatCompletionsMessageRequest] {
+        var messages: [ChatCompletionsMessageRequest] = []
+        for turn in turns {
+            guard let userText = turn.goal.trimmedNonEmpty,
+                  let assistantText = turn.finalMessage?.trimmedNonEmpty ?? turn.failureMessage?.trimmedNonEmpty else {
+                continue
+            }
+
+            messages.append(ChatCompletionsMessageRequest(role: "user", content: userText))
+            messages.append(ChatCompletionsMessageRequest(role: "assistant", content: assistantText))
+        }
+
+        return messages
+    }
+
+    private static func isTurnCompleted(_ turn: ConversationTurn) -> Bool {
+        switch turn.runState {
+        case .completed, .failed, .cancelled:
+            return true
+        case .idle, .planning, .executing, .waitingApproval:
+            return false
         }
     }
 
@@ -901,6 +1010,7 @@ final class AgentSessionModel {
         runtimeConfiguration = configuration?.agentRuntimeConfiguration ?? .default
         voiceSpeakEnabled = configuration?.voiceSpeakEnabled ?? false
         voiceSpeakRate = configuration?.voiceSpeakRate ?? 0.5
+        sessionMemoryMinutes = max(1, min(60, configuration?.sessionMemoryMinutes ?? 7))
     }
 
     private func refreshCompactStatusSnapshot(now: Date = .now) {

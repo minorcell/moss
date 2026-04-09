@@ -75,6 +75,30 @@ struct MossSessionsSectionView: View {
                     .buttonStyle(SettingsButtonStyle())
                 }
 
+                MossSettingsLabeledControl(title: "Memory Window") {
+                    MossSettingsPanel {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Stepper(value: $viewModel.sessionMemoryMinutes, in: 1...60, step: 1) {
+                                HStack {
+                                    Text("Remember context after collapse")
+                                        .foregroundStyle(.white)
+                                    Spacer(minLength: 0)
+                                    Text("\(viewModel.sessionMemoryMinutes) min")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.white.opacity(0.8))
+                                }
+                            }
+                            .tint(.white.opacity(0.78))
+
+                            Text("Reopen quickly to continue seamlessly; reopen after this window to start clean.")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 12)
+                    }
+                }
+
                 if viewModel.turns.isEmpty {
                     VStack(spacing: 6) {
                         Text("No conversation history yet.")
@@ -101,11 +125,22 @@ struct MossSessionsSectionView: View {
                 }
 
                 HStack {
-                    Spacer(minLength: 0)
                     Button("Delete All", systemImage: "trash") {
                         isConfirmingDeleteAll = true
                     }
                     .buttonStyle(SettingsButtonStyle())
+
+                    Spacer(minLength: 0)
+
+                    Button("Reload", systemImage: "arrow.clockwise") {
+                        viewModel.reloadAll()
+                    }
+                    .buttonStyle(SettingsButtonStyle())
+
+                    Button("Save", systemImage: viewModel.saveButtonSymbolName) {
+                        viewModel.saveConfiguration()
+                    }
+                    .buttonStyle(SettingsButtonStyle(prominence: .prominent))
                 }
             }
             .padding(18)

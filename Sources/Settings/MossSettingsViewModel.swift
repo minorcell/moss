@@ -85,6 +85,7 @@ final class MossSettingsViewModel {
     var agentApprovalPolicy: AgentApprovalPolicy = .requireForAnySideEffect
     var voiceSpeakEnabled: Bool = false
     var voiceSpeakRate: Double = 0.5
+    var sessionMemoryMinutes = MossConfiguration.default.sessionMemoryMinutes
 
     let previewSynthesis = VoiceSynthesisService()
 
@@ -304,7 +305,8 @@ final class MossSettingsViewModel {
             agentStepTimeoutSeconds: agentStepTimeoutSeconds,
             agentApprovalPolicy: agentApprovalPolicy,
             voiceSpeakEnabled: voiceSpeakEnabled,
-            voiceSpeakRate: voiceSpeakRate
+            voiceSpeakRate: voiceSpeakRate,
+            sessionMemoryMinutes: max(1, min(60, sessionMemoryMinutes))
         )
     }
 
@@ -365,6 +367,7 @@ final class MossSettingsViewModel {
             agentApprovalPolicy = configuration.agentApprovalPolicy
             voiceSpeakEnabled = configuration.voiceSpeakEnabled
             voiceSpeakRate = configuration.voiceSpeakRate
+            sessionMemoryMinutes = configuration.sessionMemoryMinutes
 
             if providers.contains(where: { $0.id == currentProviderID }) {
                 selectedProviderID = currentProviderID
@@ -392,6 +395,7 @@ final class MossSettingsViewModel {
             agentApprovalPolicy = .requireForAnySideEffect
             voiceSpeakEnabled = false
             voiceSpeakRate = 0.5
+            sessionMemoryMinutes = MossConfiguration.default.sessionMemoryMinutes
             setError("Failed to load configuration.")
         }
     }

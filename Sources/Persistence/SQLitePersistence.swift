@@ -245,7 +245,8 @@ enum SQLitePersistence {
             ("voice_speak_rate", "REAL NOT NULL DEFAULT 0.5"),
             ("voice_identifier", "TEXT NOT NULL DEFAULT ''"),
             ("voice_pitch", "REAL NOT NULL DEFAULT 1.0"),
-            ("voice_volume", "REAL NOT NULL DEFAULT 1.0")
+            ("voice_volume", "REAL NOT NULL DEFAULT 1.0"),
+            ("session_memory_minutes", "INTEGER NOT NULL DEFAULT 7")
         ]
         for (column, definition) in columns {
             try ensureColumnExists(db: db, table: "settings", column: column, definition: definition)

@@ -35,7 +35,8 @@ struct SQLiteConfigurationStore {
                agent_step_timeout_seconds,
                agent_approval_policy,
                voice_speak_enabled,
-               voice_speak_rate
+               voice_speak_rate,
+               session_memory_minutes
         FROM settings
         WHERE id = 1
         LIMIT 1;
@@ -64,6 +65,7 @@ struct SQLiteConfigurationStore {
         let agentApprovalPolicyRaw = SQLitePersistence.requiredText(from: statement, at: 8)
         let voiceSpeakEnabled = sqlite3_column_int(statement, 9) != 0
         let voiceSpeakRate = sqlite3_column_double(statement, 10)
+        let sessionMemoryMinutes = Int(sqlite3_column_int64(statement, 11))
 
         return MossConfiguration(
             providers: providers,
@@ -77,7 +79,8 @@ struct SQLiteConfigurationStore {
             agentStepTimeoutSeconds: max(10, agentStepTimeoutSeconds),
             agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .requireForAnySideEffect,
             voiceSpeakEnabled: voiceSpeakEnabled,
-            voiceSpeakRate: max(0.1, min(1.0, voiceSpeakRate))
+            voiceSpeakRate: max(0.1, min(1.0, voiceSpeakRate)),
+            sessionMemoryMinutes: max(1, min(60, sessionMemoryMinutes))
         )
     }
 
@@ -182,9 +185,10 @@ struct SQLiteConfigurationStore {
             agent_approval_policy,
             voice_speak_enabled,
             voice_speak_rate,
+            session_memory_minutes,
             updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             compact_status = excluded.compact_status,
             compact_side_width = excluded.compact_side_width,
@@ -197,6 +201,7 @@ struct SQLiteConfigurationStore {
             agent_approval_policy = excluded.agent_approval_policy,
             voice_speak_enabled = excluded.voice_speak_enabled,
             voice_speak_rate = excluded.voice_speak_rate,
+            session_memory_minutes = excluded.session_memory_minutes,
             updated_at = excluded.updated_at;
         """
 
@@ -214,7 +219,8 @@ struct SQLiteConfigurationStore {
         try SQLitePersistence.bindText(configuration.agentApprovalPolicy.rawValue, at: 9, to: statement, db: db)
         try SQLitePersistence.bindInt(configuration.voiceSpeakEnabled ? 1 : 0, at: 10, to: statement, db: db)
         try SQLitePersistence.bindDouble(configuration.voiceSpeakRate, at: 11, to: statement, db: db)
-        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 12, to: statement, db: db)
+        try SQLitePersistence.bindInt(max(1, min(60, configuration.sessionMemoryMinutes)), at: 12, to: statement, db: db)
+        try SQLitePersistence.bindText(Date.now.formatted(.iso8601), at: 13, to: statement, db: db)
         try SQLitePersistence.stepDone(statement: statement, db: db)
     }
 }

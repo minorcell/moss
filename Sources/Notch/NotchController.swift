@@ -135,7 +135,7 @@ final class NotchController {
 
     private func expandAndFocus() async {
         if presentationState != .expanded {
-            sessionModel.startSession()
+            sessionModel.resumeOrStartSession()
             await notch.expand()
             presentationState = .expanded
         }
@@ -148,6 +148,9 @@ final class NotchController {
 
     private func showCompact() async {
         guard presentationState != .compact else { return }
+        if presentationState == .expanded {
+            sessionModel.onCollapse()
+        }
 
         await notch.compact()
         presentationState = .compact

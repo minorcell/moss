@@ -22,6 +22,7 @@ struct MossConfiguration: Sendable {
     let agentApprovalPolicy: AgentApprovalPolicy
     let voiceSpeakEnabled: Bool
     let voiceSpeakRate: Double
+    let sessionMemoryMinutes: Int
 
     var currentProvider: ProviderConfiguration? {
         providers.values.first(where: \.isCurrent) ?? providers.values.first
@@ -57,7 +58,8 @@ struct MossConfiguration: Sendable {
             agentStepTimeoutSeconds: AgentRuntimeConfiguration.default.stepTimeoutSeconds,
             agentApprovalPolicy: .requireForAnySideEffect,
             voiceSpeakEnabled: false,
-            voiceSpeakRate: 0.5
+            voiceSpeakRate: 0.5,
+            sessionMemoryMinutes: 7
         )
     }
 }
