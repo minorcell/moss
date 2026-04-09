@@ -10,6 +10,9 @@ final class VoiceSynthesisService {
     private var streamingBuffer: String = ""
     private var currentRate: Float = 0.5
 
+    /// Sentences shorter than this character count are held and merged with the next one.
+    private static let minimumSentenceLength = 10
+
     // MARK: - Public API
 
     /// Non-streaming: speaks the full text immediately, cancelling anything in progress.
@@ -54,6 +57,12 @@ final class VoiceSynthesisService {
     private func drainSentences() {
         while let (sentence, remainder) = Self.extractNextSentence(from: streamingBuffer) {
             streamingBuffer = remainder
+            // Hold short sentences: merge them with what's already in the pending slot
+            // by prepending back to the buffer so the next boundary picks them up together.
+            if sentence.count < Self.minimumSentenceLength {
+                streamingBuffer = sentence + streamingBuffer
+                break
+            }
             enqueue(sentence)
         }
         playNextIfIdle()
@@ -75,7 +84,7 @@ final class VoiceSynthesisService {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/say")
         let wpm = max(100, min(400, Int((currentRate * 400).rounded())))
-        process.arguments = ["-r", "\(wpm)", text + " [[slnc 400]]"]
+        process.arguments = ["-r", "\(wpm)", text + " [[slnc 80]]"]
         process.terminationHandler = { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
