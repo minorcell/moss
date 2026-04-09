@@ -12,12 +12,12 @@ enum SystemPromptProvider {
 
         var errorDescription: String? {
             switch self {
-            case .missingFile(let path):
-                return "Missing prompt file: \(path)"
-            case .unreadableFile(let path):
-                return "Unable to read prompt file: \(path)"
-            case .emptyFile(let path):
-                return "Prompt file is empty: \(path)"
+            case .missingFile:
+                return "Required prompt resource is missing."
+            case .unreadableFile:
+                return "A prompt resource could not be read."
+            case .emptyFile:
+                return "A prompt resource is empty."
             }
         }
     }

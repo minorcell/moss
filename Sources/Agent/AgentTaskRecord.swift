@@ -2,6 +2,7 @@ import Foundation
 
 struct ConversationTurn: Identifiable, Sendable {
     let id: UUID
+    let sessionID: UUID
     let goal: String
     let startedAt: Date
     var completedAt: Date?
@@ -12,6 +13,7 @@ struct ConversationTurn: Identifiable, Sendable {
 
     init(
         id: UUID = UUID(),
+        sessionID: UUID = UUID(),
         goal: String,
         startedAt: Date = .now,
         completedAt: Date? = nil,
@@ -21,6 +23,7 @@ struct ConversationTurn: Identifiable, Sendable {
         steps: [AgentStepRecord] = []
     ) {
         self.id = id
+        self.sessionID = sessionID
         self.goal = goal
         self.startedAt = startedAt
         self.completedAt = completedAt

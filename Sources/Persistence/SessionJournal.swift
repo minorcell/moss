@@ -13,84 +13,108 @@ actor ConversationStore {
     func saveTurn(_ turn: ConversationTurn) async {
         do {
             try SQLitePersistence.withDatabase { db in
+                let startedAtText = turn.startedAt.formatted(.iso8601)
+                let lastActivityAtText = (turn.completedAt ?? turn.startedAt).formatted(.iso8601)
                 let stepsJSON = Self.encodeSteps(turn.steps)
-                let sql = """
-                INSERT INTO turns (id, goal, run_state, final_message, failure_message, steps_json, started_at, completed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                let sessionUpsertSQL = """
+                INSERT INTO sessions (id, started_at, last_activity_at)
+                VALUES (?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
+                    started_at = MIN(sessions.started_at, excluded.started_at),
+                    last_activity_at = MAX(sessions.last_activity_at, excluded.last_activity_at);
+                """
+                let sessionStatement = try SQLitePersistence.prepare(db: db, sql: sessionUpsertSQL)
+                defer { sqlite3_finalize(sessionStatement) }
+
+                try SQLitePersistence.bindText(turn.sessionID.uuidString, at: 1, to: sessionStatement, db: db)
+                try SQLitePersistence.bindText(startedAtText, at: 2, to: sessionStatement, db: db)
+                try SQLitePersistence.bindText(lastActivityAtText, at: 3, to: sessionStatement, db: db)
+                try SQLitePersistence.stepDone(statement: sessionStatement, db: db)
+
+                let turnUpsertSQL = """
+                INSERT INTO turns (id, session_id, goal, run_state, final_message, failure_message, steps_json, started_at, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    session_id = excluded.session_id,
                     run_state = excluded.run_state,
                     final_message = excluded.final_message,
                     failure_message = excluded.failure_message,
                     steps_json = excluded.steps_json,
                     completed_at = excluded.completed_at;
                 """
-                let statement = try SQLitePersistence.prepare(db: db, sql: sql)
-                defer { sqlite3_finalize(statement) }
+                let turnStatement = try SQLitePersistence.prepare(db: db, sql: turnUpsertSQL)
+                defer { sqlite3_finalize(turnStatement) }
 
-                try SQLitePersistence.bindText(turn.id.uuidString, at: 1, to: statement, db: db)
-                try SQLitePersistence.bindText(turn.goal, at: 2, to: statement, db: db)
-                try SQLitePersistence.bindText(turn.runState.rawValue, at: 3, to: statement, db: db)
-                try SQLitePersistence.bindOptionalText(turn.finalMessage, at: 4, to: statement, db: db)
-                try SQLitePersistence.bindOptionalText(turn.failureMessage, at: 5, to: statement, db: db)
-                try SQLitePersistence.bindText(stepsJSON, at: 6, to: statement, db: db)
-                try SQLitePersistence.bindText(turn.startedAt.formatted(.iso8601), at: 7, to: statement, db: db)
-                try SQLitePersistence.bindOptionalText(turn.completedAt?.formatted(.iso8601), at: 8, to: statement, db: db)
-                try SQLitePersistence.stepDone(statement: statement, db: db)
+                try SQLitePersistence.bindText(turn.id.uuidString, at: 1, to: turnStatement, db: db)
+                try SQLitePersistence.bindText(turn.sessionID.uuidString, at: 2, to: turnStatement, db: db)
+                try SQLitePersistence.bindText(turn.goal, at: 3, to: turnStatement, db: db)
+                try SQLitePersistence.bindText(turn.runState.rawValue, at: 4, to: turnStatement, db: db)
+                try SQLitePersistence.bindOptionalText(turn.finalMessage, at: 5, to: turnStatement, db: db)
+                try SQLitePersistence.bindOptionalText(turn.failureMessage, at: 6, to: turnStatement, db: db)
+                try SQLitePersistence.bindText(stepsJSON, at: 7, to: turnStatement, db: db)
+                try SQLitePersistence.bindText(startedAtText, at: 8, to: turnStatement, db: db)
+                try SQLitePersistence.bindOptionalText(turn.completedAt?.formatted(.iso8601), at: 9, to: turnStatement, db: db)
+                try SQLitePersistence.stepDone(statement: turnStatement, db: db)
             }
         } catch {
             // Persistence must never crash the app.
         }
     }
 
-    func deleteAllTurns() throws {
+    func deleteAllSessions() throws {
         try SQLitePersistence.withDatabase { db in
             try SQLitePersistence.execute(db: db, sql: "DELETE FROM turns;")
+            try SQLitePersistence.execute(db: db, sql: "DELETE FROM sessions;")
         }
     }
 
     // MARK: - Read
 
-    nonisolated func loadRecentTurns(limit: Int = 24, excludingID: UUID? = nil) -> [ConversationTurn] {
+    nonisolated func loadRecentSessions(limit: Int = 24) -> [ConversationSessionSummary] {
         do {
             return try SQLitePersistence.withDatabase { db in
-                let sql: String
-                if excludingID != nil {
-                    sql = """
-                    SELECT id, goal, run_state, final_message, failure_message, steps_json, started_at, completed_at
-                    FROM turns WHERE id != ?
-                    ORDER BY started_at DESC LIMIT ?;
-                    """
-                } else {
-                    sql = """
-                    SELECT id, goal, run_state, final_message, failure_message, steps_json, started_at, completed_at
-                    FROM turns
-                    ORDER BY started_at DESC LIMIT ?;
-                    """
-                }
+                let sql = """
+                SELECT sessions.id,
+                       sessions.last_activity_at,
+                       COUNT(turns.id) AS turn_count,
+                       COALESCE(
+                           (
+                               SELECT turns_latest.goal
+                               FROM turns AS turns_latest
+                               WHERE turns_latest.session_id = sessions.id
+                               ORDER BY turns_latest.started_at DESC
+                               LIMIT 1
+                           ),
+                           ''
+                       ) AS latest_goal
+                FROM sessions
+                LEFT JOIN turns ON turns.session_id = sessions.id
+                GROUP BY sessions.id, sessions.last_activity_at
+                ORDER BY sessions.last_activity_at DESC
+                LIMIT ?;
+                """
 
                 let statement = try SQLitePersistence.prepare(db: db, sql: sql)
                 defer { sqlite3_finalize(statement) }
+                try SQLitePersistence.bindInt(limit, at: 1, to: statement, db: db)
 
-                if let excludingID {
-                    try SQLitePersistence.bindText(excludingID.uuidString, at: 1, to: statement, db: db)
-                    try SQLitePersistence.bindInt(limit, at: 2, to: statement, db: db)
-                } else {
-                    try SQLitePersistence.bindInt(limit, at: 1, to: statement, db: db)
-                }
-
-                var turns: [ConversationTurn] = []
+                var sessions: [ConversationSessionSummary] = []
                 while true {
                     let result = sqlite3_step(statement)
-                    if result == SQLITE_DONE { break }
+                    if result == SQLITE_DONE {
+                        break
+                    }
+
                     guard result == SQLITE_ROW else {
                         throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
                     }
-                    if let turn = Self.parseTurn(from: statement) {
-                        turns.append(turn)
+
+                    if let session = Self.parseSessionSummary(from: statement) {
+                        sessions.append(session)
                     }
                 }
 
-                return turns.reversed()
+                return sessions
             }
         } catch {
             return []
@@ -99,32 +123,23 @@ actor ConversationStore {
 
     // MARK: - Helpers
 
-    private static func parseTurn(from statement: OpaquePointer) -> ConversationTurn? {
-        let idString = SQLitePersistence.requiredText(from: statement, at: 0)
-        guard let id = UUID(uuidString: idString) else { return nil }
+    private static func parseSessionSummary(from statement: OpaquePointer) -> ConversationSessionSummary? {
+        let idText = SQLitePersistence.requiredText(from: statement, at: 0)
+        guard let id = UUID(uuidString: idText) else {
+            return nil
+        }
 
-        let goal = SQLitePersistence.requiredText(from: statement, at: 1)
-        let runStateRaw = SQLitePersistence.requiredText(from: statement, at: 2)
-        let finalMessage = SQLitePersistence.optionalText(from: statement, at: 3)
-        let failureMessage = SQLitePersistence.optionalText(from: statement, at: 4)
-        let stepsJSON = SQLitePersistence.requiredText(from: statement, at: 5)
-        let startedAtText = SQLitePersistence.requiredText(from: statement, at: 6)
-        let completedAtText = SQLitePersistence.optionalText(from: statement, at: 7)
+        let lastActivityAtText = SQLitePersistence.requiredText(from: statement, at: 1)
+        let turnCount = Int(sqlite3_column_int64(statement, 2))
+        let latestGoal = SQLitePersistence.requiredText(from: statement, at: 3)
 
-        let runState = AgentRunState(rawValue: runStateRaw) ?? .failed
-        let steps = decodeSteps(stepsJSON)
-        let startedAt = (try? Date(startedAtText, strategy: .iso8601)) ?? .now
-        let completedAt = completedAtText.flatMap { try? Date($0, strategy: .iso8601) }
+        let lastActivityAt = (try? Date(lastActivityAtText, strategy: .iso8601)) ?? .now
 
-        return ConversationTurn(
+        return ConversationSessionSummary(
             id: id,
-            goal: goal,
-            startedAt: startedAt,
-            completedAt: completedAt,
-            runState: runState,
-            finalMessage: finalMessage,
-            failureMessage: failureMessage,
-            steps: steps
+            lastActivityAt: lastActivityAt,
+            turnCount: max(0, turnCount),
+            latestGoal: latestGoal
         )
     }
 
@@ -136,11 +151,4 @@ actor ConversationStore {
         return text
     }
 
-    private static func decodeSteps(_ json: String) -> [AgentStepRecord] {
-        guard let data = json.data(using: .utf8),
-              let steps = try? JSONDecoder().decode([AgentStepRecord].self, from: data) else {
-            return []
-        }
-        return steps
-    }
 }

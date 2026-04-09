@@ -5,7 +5,7 @@ import Observation
 @MainActor
 @Observable
 final class AgentSessionModel {
-    private static let clientInitializationError = "Model client initialization failed. Check ~/.moss/storage.sqlite3 and the environment variable declared in env_api_key."
+    private static let clientInitializationError = "Model setup failed. Open Settings and verify your provider and API key."
     private static let promptInitializationErrorPrefix = "Prompt configuration failed."
     private static let maxConversationMessages = 24
     private static let maxArchivedTurns = 24
@@ -49,6 +49,7 @@ final class AgentSessionModel {
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
     private var compactStatusRefreshTask: Task<Void, Never>?
     private var conversationContext: [ChatCompletionsMessageRequest] = []
+    private var currentSessionID: UUID?
     private var lastCollapsedAt: Date?
     private var sessionMemoryMinutes = 7
     let voiceSynthesis = VoiceSynthesisService()
@@ -473,10 +474,6 @@ final class AgentSessionModel {
         }
     }
 
-    func startSession() {
-        fullReset()
-    }
-
     func onCollapse(at date: Date = .now) {
         lastCollapsedAt = date
     }
@@ -495,11 +492,13 @@ final class AgentSessionModel {
         let memoryThreshold = TimeInterval(effectiveMemoryMinutes) * 60
 
         if elapsed < Self.fullResumeThreshold {
+            _ = ensureActiveSessionID()
             return
         }
 
         if elapsed < memoryThreshold {
             trimContext(keepTurns: Self.resumeContextTurns)
+            _ = ensureActiveSessionID()
             return
         }
 
@@ -510,6 +509,7 @@ final class AgentSessionModel {
         conversationContext = []
         archivedTurns = []
         currentTurn = nil
+        currentSessionID = UUID()
         resetRuntimeState()
     }
 
@@ -547,7 +547,11 @@ final class AgentSessionModel {
         resolveApprovalContinuation(with: false)
         archiveCurrentTurnIfNeeded()
 
-        let turn = ConversationTurn(goal: cleanGoal, runState: .planning)
+        let turn = ConversationTurn(
+            sessionID: ensureActiveSessionID(),
+            goal: cleanGoal,
+            runState: .planning
+        )
         currentTurn = turn
         pendingApproval = nil
         streamingResponsePreview = nil
@@ -843,6 +847,7 @@ final class AgentSessionModel {
 
         archivedTurns = completeTurns
         conversationContext = Array(rebuiltContext.suffix(Self.maxConversationMessages))
+        currentSessionID = completeTurns.last?.sessionID
     }
 
     private static func turnHasCompleteContext(_ turn: ConversationTurn) -> Bool {
@@ -872,6 +877,22 @@ final class AgentSessionModel {
         case .idle, .planning, .executing, .waitingApproval:
             return false
         }
+    }
+
+    @discardableResult
+    private func ensureActiveSessionID() -> UUID {
+        if let currentSessionID {
+            return currentSessionID
+        }
+
+        if let archivedSessionID = archivedTurns.last?.sessionID {
+            currentSessionID = archivedSessionID
+            return archivedSessionID
+        }
+
+        let newSessionID = UUID()
+        currentSessionID = newSessionID
+        return newSessionID
     }
 
     private func pendingToolLine(from step: AgentStepRecord) -> AgentTurnLine {
@@ -983,8 +1004,17 @@ final class AgentSessionModel {
         do {
             _ = try SystemPromptProvider.loadPromptSet()
             reason = "Unknown prompt loading issue."
+        } catch let promptLoadError as SystemPromptProvider.PromptLoadError {
+            switch promptLoadError {
+            case .missingFile:
+                reason = "Required prompt resources are missing."
+            case .unreadableFile:
+                reason = "A prompt resource could not be read."
+            case .emptyFile:
+                reason = "A prompt resource is empty."
+            }
         } catch {
-            reason = error.localizedDescription
+            reason = "Required prompt resources could not be loaded."
         }
 
         return "\(promptInitializationErrorPrefix) \(reason)"

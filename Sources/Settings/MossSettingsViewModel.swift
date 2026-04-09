@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Observation
 
@@ -13,11 +12,6 @@ struct EditableProvider: Identifiable, Hashable {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedName.isEmpty ? "Untitled Provider" : trimmedName
     }
-}
-
-struct SessionFileRecord: Identifiable, Hashable {
-    let id: String
-    let label: String
 }
 
 enum SettingsOperationStatus {
@@ -67,8 +61,8 @@ final class MossSettingsViewModel {
     var providers: [EditableProvider] = []
     var selectedProviderID = ""
     var currentProviderID = ""
-    var turnCount = 0
-    var turns: [ConversationTurn] = []
+    var sessionCount = 0
+    var sessions: [ConversationSessionSummary] = []
 
     var providerName = ""
     var baseURL = ""
@@ -213,9 +207,9 @@ final class MossSettingsViewModel {
     func reloadSessions() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let turns = self.store.loadRecentTurns(limit: 999)
-            self.turns = turns
-            self.turnCount = turns.count
+            let sessions = self.store.loadRecentSessions(limit: 999)
+            self.sessions = sessions
+            self.sessionCount = sessions.count
             self.operationStatus = .success
             self.operationHint = "Sessions refreshed."
         }
@@ -225,9 +219,9 @@ final class MossSettingsViewModel {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await self.store.deleteAllTurns()
-                self.turns = []
-                self.turnCount = 0
+                try await self.store.deleteAllSessions()
+                self.sessions = []
+                self.sessionCount = 0
                 self.operationStatus = .success
                 self.operationHint = "All conversation history deleted."
             } catch {
@@ -246,20 +240,6 @@ final class MossSettingsViewModel {
 
     private func sampleText() -> String {
         "你好！有什么需要我帮你处理的吗？"
-    }
-
-    func revealSessionsInFinder() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await self.store.ensureStorageReady()
-                NSWorkspace.shared.activateFileViewerSelecting([MossPaths.databaseFile])
-                self.operationStatus = .success
-                self.operationHint = "Storage database revealed in Finder."
-            } catch {
-                self.setError("Failed to reveal storage database.")
-            }
-        }
     }
 
     private func validateProvidersForSave() -> Bool {

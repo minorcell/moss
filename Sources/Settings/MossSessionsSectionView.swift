@@ -1,8 +1,8 @@
 import Observation
 import SwiftUI
 
-private struct SessionTurnRowView: View {
-    let turn: ConversationTurn
+private struct SessionSummaryRowView: View {
+    let session: ConversationSessionSummary
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -13,12 +13,12 @@ private struct SessionTurnRowView: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(turn.goal)
+                Text(session.displayGoal)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(1)
 
-                Text(turn.startedAt.formatted(date: .abbreviated, time: .shortened))
+                Text(metadataLine)
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.4))
             }
@@ -32,19 +32,16 @@ private struct SessionTurnRowView: View {
     }
 
     private var stateIcon: String {
-        switch turn.runState {
-        case .completed: "checkmark.circle.fill"
-        case .failed:    "xmark.circle.fill"
-        default:         "circle.dotted"
-        }
+        session.turnCount > 0 ? "message.fill" : "message"
     }
 
     private var stateColor: Color {
-        switch turn.runState {
-        case .completed: .green.opacity(0.8)
-        case .failed:    .red.opacity(0.8)
-        default:         .white.opacity(0.4)
-        }
+        .white.opacity(0.5)
+    }
+
+    private var metadataLine: String {
+        let turnLabel = session.turnCount == 1 ? "1 turn" : "\(session.turnCount) turns"
+        return "\(turnLabel) · active \(session.lastActivityAt.formatted(date: .abbreviated, time: .shortened))"
     }
 }
 
@@ -59,15 +56,10 @@ struct MossSessionsSectionView: View {
                     Text("Sessions")
                         .font(.headline)
                         .foregroundStyle(.white)
-                    Text("\(viewModel.turnCount)")
+                    Text("\(viewModel.sessionCount)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.white.opacity(0.7))
                     Spacer(minLength: 0)
-
-                    Button("Reveal", systemImage: "folder") {
-                        viewModel.revealSessionsInFinder()
-                    }
-                    .buttonStyle(SettingsButtonStyle())
 
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         viewModel.reloadSessions()
@@ -99,11 +91,11 @@ struct MossSessionsSectionView: View {
                     }
                 }
 
-                if viewModel.turns.isEmpty {
+                if viewModel.sessions.isEmpty {
                     VStack(spacing: 6) {
-                        Text("No conversation history yet.")
+                        Text("No sessions yet.")
                             .foregroundStyle(.white.opacity(0.76))
-                        Text("SQLite path: ~/.moss/storage.sqlite3")
+                        Text("Conversation history is managed automatically.")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.45))
                     }
@@ -111,15 +103,15 @@ struct MossSessionsSectionView: View {
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(viewModel.turns) { turn in
-                                SessionTurnRowView(turn: turn)
+                            ForEach(viewModel.sessions) { session in
+                                SessionSummaryRowView(session: session)
                             }
                         }
                     }
                     .scrollIndicators(.hidden)
                     .frame(minHeight: 220, maxHeight: 340)
 
-                    Text("SQLite path: ~/.moss/storage.sqlite3")
+                    Text("Conversation history is managed automatically.")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.45))
                 }

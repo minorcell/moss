@@ -1,6 +1,11 @@
 {
   "version": 1,
   "skills": {
+    "macos-design": {
+      "source": "davepoon/buildwithclaude",
+      "sourceType": "github",
+      "computedHash": "775e66bee0e85600ea95e4b0231f658fb3b55204641d33dd8f4911f8c47017fb"
+    },
     "swift-api-design-guidelines-skill": {
       "source": "Erikote04/Swift-API-Design-Guidelines-Agent-Skill",
       "sourceType": "github",

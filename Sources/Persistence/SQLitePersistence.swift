@@ -197,6 +197,7 @@ enum SQLitePersistence {
             """
             CREATE TABLE IF NOT EXISTS turns (
                 id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL DEFAULT '',
                 goal TEXT NOT NULL,
                 run_state TEXT NOT NULL DEFAULT 'idle',
                 final_message TEXT,
@@ -206,7 +207,16 @@ enum SQLitePersistence {
                 completed_at TEXT
             );
             """,
-            "CREATE INDEX IF NOT EXISTS idx_turns_started_at ON turns(started_at DESC);"
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+                id TEXT PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                last_activity_at TEXT NOT NULL
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_turns_started_at ON turns(started_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_turns_session_id ON turns(session_id, started_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_sessions_last_activity_at ON sessions(last_activity_at DESC);"
         ]
 
         for statement in statements {
@@ -214,7 +224,9 @@ enum SQLitePersistence {
         }
 
         try ensureSettingsColumns(db: db)
+        try ensureTurnsColumns(db: db)
         try ensureColumnExists(db: db, table: "providers", column: "is_current", definition: "INTEGER NOT NULL DEFAULT 0")
+        try backfillSessionsFromTurns(db: db)
     }
 
     private static func migrateSchema(db: OpaquePointer) throws {
@@ -251,6 +263,66 @@ enum SQLitePersistence {
         for (column, definition) in columns {
             try ensureColumnExists(db: db, table: "settings", column: column, definition: definition)
         }
+    }
+
+    private static func ensureTurnsColumns(db: OpaquePointer) throws {
+        try ensureColumnExists(
+            db: db,
+            table: "turns",
+            column: "session_id",
+            definition: "TEXT NOT NULL DEFAULT ''"
+        )
+    }
+
+    private static func backfillSessionsFromTurns(db: OpaquePointer) throws {
+        try execute(
+            db: db,
+            sql: """
+            INSERT OR IGNORE INTO sessions (id, started_at, last_activity_at)
+            SELECT id,
+                   started_at,
+                   COALESCE(completed_at, started_at)
+            FROM turns
+            WHERE session_id IS NULL OR session_id = '';
+            """
+        )
+
+        try execute(
+            db: db,
+            sql: """
+            UPDATE turns
+            SET session_id = id
+            WHERE session_id IS NULL OR session_id = '';
+            """
+        )
+
+        try execute(
+            db: db,
+            sql: """
+            INSERT OR IGNORE INTO sessions (id, started_at, last_activity_at)
+            SELECT turns.session_id,
+                   MIN(turns.started_at),
+                   MAX(COALESCE(turns.completed_at, turns.started_at))
+            FROM turns
+            WHERE turns.session_id IS NOT NULL AND turns.session_id != ''
+            GROUP BY turns.session_id;
+            """
+        )
+
+        try execute(
+            db: db,
+            sql: """
+            UPDATE sessions
+            SET last_activity_at = COALESCE(
+                (
+                    SELECT MAX(COALESCE(turns.completed_at, turns.started_at))
+                    FROM turns
+                    WHERE turns.session_id = sessions.id
+                ),
+                sessions.last_activity_at
+            );
+            """
+        )
     }
 
     private static func tableExists(db: OpaquePointer, name: String) throws -> Bool {
