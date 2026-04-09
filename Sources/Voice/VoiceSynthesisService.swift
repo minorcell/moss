@@ -6,39 +6,118 @@ final class VoiceSynthesisService {
     var isSpeaking: Bool = false
 
     private var currentProcess: Process?
+    private var speechQueue: [String] = []
+    private var streamingBuffer: String = ""
+    private var currentRate: Float = 0.5
 
-    /// rate: 0.1 (slow) … 0.5 (default, ~200 wpm) … 1.0 (fast, ~400 wpm)
+    // MARK: - Public API
+
+    /// Non-streaming: speaks the full text immediately, cancelling anything in progress.
+    /// Used for Settings preview.
     func speak(_ text: String, rate: Float = 0.5) {
         guard text.trimmedNonEmpty != nil else { return }
         stop()
+        currentRate = rate
+        let prepared = Self.prepare(text)
+        startProcess(text: prepared, drainQueueWhenDone: false)
+    }
 
+    /// Streaming: append a LLM delta token and speak any newly completed sentences.
+    func appendStreamingText(_ delta: String, rate: Float) {
+        guard delta.trimmedNonEmpty != nil else { return }
+        currentRate = rate
+        streamingBuffer += delta
+        drainSentences()
+    }
+
+    /// Streaming: flush remaining buffer after the stream ends.
+    func flushStreamingText(rate: Float) {
+        currentRate = rate
+        let remaining = streamingBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        streamingBuffer = ""
+        guard !remaining.isEmpty else { return }
+        enqueue(remaining)
+        playNextIfIdle()
+    }
+
+    /// Stop all speech and clear queue/buffer.
+    func stop() {
+        currentProcess?.terminate()
+        currentProcess = nil
+        speechQueue.removeAll()
+        streamingBuffer = ""
+        isSpeaking = false
+    }
+
+    // MARK: - Private queue
+
+    private func drainSentences() {
+        while let (sentence, remainder) = Self.extractNextSentence(from: streamingBuffer) {
+            streamingBuffer = remainder
+            enqueue(sentence)
+        }
+        playNextIfIdle()
+    }
+
+    private func enqueue(_ text: String) {
+        let prepared = Self.prepare(text)
+        guard !prepared.isEmpty else { return }
+        speechQueue.append(prepared)
+    }
+
+    private func playNextIfIdle() {
+        guard !isSpeaking, !speechQueue.isEmpty else { return }
+        let next = speechQueue.removeFirst()
+        startProcess(text: next, drainQueueWhenDone: true)
+    }
+
+    private func startProcess(text: String, drainQueueWhenDone: Bool) {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/say")
-        let wpm = max(100, min(400, Int((rate * 400).rounded())))
-        let normalizedText = Self.stripMarkdown(text)
-            .replacing("\n\n", with: " [[slnc 300]] ")
-            .replacing("\n", with: " ")
-        process.arguments = ["-r", "\(wpm)", normalizedText + " [[slnc 400]]"]
+        let wpm = max(100, min(400, Int((currentRate * 400).rounded())))
+        process.arguments = ["-r", "\(wpm)", text + " [[slnc 400]]"]
         process.terminationHandler = { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.isSpeaking = false
-                self?.currentProcess = nil
+                guard let self else { return }
+                self.currentProcess = nil
+                self.isSpeaking = false
+                if drainQueueWhenDone { self.playNextIfIdle() }
             }
         }
-
         do {
             try process.run()
             currentProcess = process
             isSpeaking = true
         } catch {
             isSpeaking = false
+            if drainQueueWhenDone { playNextIfIdle() }
         }
     }
 
-    func stop() {
-        currentProcess?.terminate()
-        currentProcess = nil
-        isSpeaking = false
+    // MARK: - Sentence extraction
+
+    /// Extracts the first complete sentence from `text`.
+    /// Returns `(sentence, remainder)` or `nil` if no boundary found yet.
+    nonisolated static func extractNextSentence(from text: String) -> (String, String)? {
+        // Boundaries: Chinese end markers, or English [.!?] before whitespace/end, or newline
+        guard let match = text.firstMatch(of: /[。！？\n]|[.!?](?=\s|$)/) else { return nil }
+        let sentence = String(text[..<match.range.upperBound])
+        let afterBoundary = text[match.range.upperBound...]
+        // Strip leading horizontal whitespace from remainder (keep newlines for next split)
+        let remainder = String(afterBoundary.drop(while: { $0 == " " || $0 == "\t" }))
+        guard sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
+            return nil
+        }
+        return (sentence, remainder)
+    }
+
+    // MARK: - Text preparation
+
+    private static func prepare(_ text: String) -> String {
+        stripMarkdown(text)
+            .replacing("\n\n", with: " [[slnc 300]] ")
+            .replacing("\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func stripMarkdown(_ text: String) -> String {

@@ -476,6 +476,7 @@ final class AgentSessionModel {
         errorMessage = nil
         streamingResponsePreview = nil
         pendingApproval = nil
+        voiceSynthesis.stop()
     }
 
     func sendPrompt() async {
@@ -633,6 +634,9 @@ final class AgentSessionModel {
         case .streamingDelta(let delta):
             streamingResponsePreview = (streamingResponsePreview ?? "") + delta
             lastActivityAt = .now
+            if voiceSpeakEnabled {
+                voiceSynthesis.appendStreamingText(delta, rate: Float(voiceSpeakRate))
+            }
 
         case .step(let step):
             streamingResponsePreview = nil
@@ -667,8 +671,8 @@ final class AgentSessionModel {
             pendingApproval = nil
             streamingResponsePreview = nil
             lastActivityAt = .now
-            if voiceSpeakEnabled, let text = message.trimmedNonEmpty {
-                voiceSynthesis.speak(text, rate: Float(voiceSpeakRate))
+            if voiceSpeakEnabled {
+                voiceSynthesis.flushStreamingText(rate: Float(voiceSpeakRate))
             }
 
         case .failed(let message):

@@ -52,7 +52,6 @@ final class AgentOrchestratorIntegrationTests: XCTestCase {
             taskID: UUID(),
             goal: "What's on my schedule today?",
             conversationContext: [],
-            recentMemory: [],
             onEvent: { event in
                 switch event {
                 case .stateChanged(let state, _):
@@ -139,7 +138,6 @@ final class AgentOrchestratorIntegrationTests: XCTestCase {
             taskID: UUID(),
             goal: "Remind me tomorrow",
             conversationContext: [],
-            recentMemory: [],
             onEvent: { event in
                 if case .approvalRequested = event {
                     await probe.markApprovalRequested()
@@ -203,7 +201,6 @@ final class AgentOrchestratorIntegrationTests: XCTestCase {
             taskID: UUID(),
             goal: "今天有什么安排？",
             conversationContext: [],
-            recentMemory: [],
             onEvent: { _ in },
             requestApproval: { _ in true }
         )
@@ -239,6 +236,18 @@ private actor FakeLLMClient: AgentStepCompleting {
 
         let completion = completions[currentIndex]
         currentIndex += 1
+        return completion
+    }
+
+    func streamAgentStep(
+        messages: [ChatCompletionsMessageRequest],
+        tools: [AgentToolDefinition],
+        onDelta: @Sendable @escaping (String) async -> Void
+    ) async throws -> AgentLLMCompletion {
+        let completion = try await completeAgentStep(messages: messages, tools: tools)
+        if let text = completion.assistantText {
+            await onDelta(text)
+        }
         return completion
     }
 
