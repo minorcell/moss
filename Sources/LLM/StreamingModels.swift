@@ -47,6 +47,23 @@ struct ChatCompletionsStreamChoice: Decodable, Sendable {
 
 struct ChatCompletionsStreamDelta: Decodable, Sendable {
     let content: ChatCompletionsDeltaContent?
+    let toolCalls: [ChatCompletionsStreamToolCallDelta]?
+
+    enum CodingKeys: String, CodingKey {
+        case content
+        case toolCalls = "tool_calls"
+    }
+}
+
+struct ChatCompletionsStreamToolCallDelta: Decodable, Sendable {
+    let index: Int
+    let id: String?
+    let function: ChatCompletionsStreamFunctionDelta?
+}
+
+struct ChatCompletionsStreamFunctionDelta: Decodable, Sendable {
+    let name: String?
+    let arguments: String?
 }
 
 enum ChatCompletionsDeltaContent: Decodable, Sendable {

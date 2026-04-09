@@ -630,7 +630,12 @@ final class AgentSessionModel {
             isLoading = state == .planning || state == .executing
             lastActivityAt = .now
 
+        case .streamingDelta(let delta):
+            streamingResponsePreview = (streamingResponsePreview ?? "") + delta
+            lastActivityAt = .now
+
         case .step(let step):
+            streamingResponsePreview = nil
             currentTurn?.steps.append(step)
             lastActivityAt = .now
 

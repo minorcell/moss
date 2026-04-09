@@ -25,7 +25,7 @@ actor AgentOrchestrator {
         taskID: UUID,
         goal: String,
         conversationContext: [ChatCompletionsMessageRequest],
-        onEvent: EventSink,
+        onEvent: @escaping EventSink,
         requestApproval: ApprovalRequester
     ) async -> AgentRunOutcome {
         var stateMachine = AgentStateMachine()
@@ -62,9 +62,12 @@ actor AgentOrchestrator {
             do {
                 let messagesSnapshot = messageHistory
                 let completion = try await runWithTimeout(seconds: configuration.clampedStepTimeoutSeconds) {
-                    try await self.client.completeAgentStep(
+                    try await self.client.streamAgentStep(
                         messages: messagesSnapshot,
-                        tools: toolDefinitions
+                        tools: toolDefinitions,
+                        onDelta: { delta in
+                            await onEvent(.streamingDelta(delta))
+                        }
                     )
                 }
 

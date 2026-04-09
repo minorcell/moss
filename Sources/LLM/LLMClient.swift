@@ -36,6 +36,12 @@ protocol AgentStepCompleting: Sendable {
         messages: [ChatCompletionsMessageRequest],
         tools: [AgentToolDefinition]
     ) async throws -> AgentLLMCompletion
+
+    func streamAgentStep(
+        messages: [ChatCompletionsMessageRequest],
+        tools: [AgentToolDefinition],
+        onDelta: @Sendable @escaping (String) async -> Void
+    ) async throws -> AgentLLMCompletion
 }
 
 // MARK: - LLMClient
@@ -117,6 +123,66 @@ actor LLMClient {
             assistantText: assistantText,
             toolCalls: toolCalls
         )
+    }
+
+    func streamAgentStep(
+        messages: [ChatCompletionsMessageRequest],
+        tools: [AgentToolDefinition],
+        onDelta: @Sendable @escaping (String) async -> Void
+    ) async throws -> AgentLLMCompletion {
+        let requestBody = ChatCompletionsRequest(
+            model: configuration.model,
+            messages: messages,
+            tools: tools.isEmpty ? nil : tools.map {
+                ChatCompletionsToolDefinitionRequest(
+                    name: $0.name,
+                    description: $0.summary,
+                    parameters: $0.inputSchema
+                )
+            },
+            stream: true
+        )
+
+        var accumulatedText = ""
+        var toolBuffers: [Int: StreamToolCallBuffer] = [:]
+
+        try await stream(path: "chat/completions", body: requestBody) { payload in
+            let chunk = try JSONDecoder().decode(ChatCompletionsStreamChunk.self, from: payload)
+            guard let choice = chunk.choices.first else { return }
+            let delta = choice.delta
+
+            if let textDelta = delta.content?.textValue, !textDelta.isEmpty {
+                accumulatedText += textDelta
+                await onDelta(textDelta)
+            }
+
+            for toolDelta in delta.toolCalls ?? [] {
+                var buffer = toolBuffers[toolDelta.index] ?? StreamToolCallBuffer()
+                if let id = toolDelta.id { buffer.id = id }
+                if let name = toolDelta.function?.name { buffer.name += name }
+                if let args = toolDelta.function?.arguments { buffer.arguments += args }
+                toolBuffers[toolDelta.index] = buffer
+            }
+        }
+
+        let toolCalls = try toolBuffers
+            .sorted { $0.key < $1.key }
+            .map { _, buffer in
+                let args = try parseArgumentsJSON(buffer.arguments)
+                return AgentToolCall(
+                    id: buffer.id.isEmpty ? UUID().uuidString : buffer.id,
+                    name: buffer.name,
+                    arguments: args,
+                    argumentsJSON: buffer.arguments
+                )
+            }
+
+        let finalText = accumulatedText.trimmedNonEmpty
+        guard finalText != nil || !toolCalls.isEmpty else {
+            throw LLMClientError.emptyModelResponse
+        }
+
+        return AgentLLMCompletion(assistantText: finalText, toolCalls: toolCalls)
     }
 
     private func parseAgentToolCall(_ call: ChatCompletionsToolCall) throws -> AgentToolCall {
@@ -348,3 +414,9 @@ actor LLMClient {
 }
 
 extension LLMClient: AgentStepCompleting {}
+
+private struct StreamToolCallBuffer {
+    var id: String = ""
+    var name: String = ""
+    var arguments: String = ""
+}

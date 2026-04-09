@@ -13,6 +13,7 @@ enum AgentOrchestratorEvent: Sendable {
         errorText: String?,
         latencyMS: Int?
     )
+    case streamingDelta(String)
     case completed(message: String)
     case failed(message: String)
 }
