@@ -5,13 +5,24 @@ import Foundation
 final class VoiceSynthesisService {
     var isSpeaking: Bool = false
 
-    private var currentProcess: Process?
+    private let supervisor: SubprocessSupervisor
+    private let scope: SubprocessScope
     private var speechQueue: [String] = []
     private var streamingBuffer: String = ""
     private var currentRate: Float = 0.5
+    private var generation: UInt64 = 0
+    private var isStartingProcess = false
 
     /// Sentences shorter than this character count are held and merged with the next one.
     private static let minimumSentenceLength = 10
+
+    init(
+        supervisor: SubprocessSupervisor = SubprocessSupervisor(),
+        scope: SubprocessScope = .voicePlayback
+    ) {
+        self.supervisor = supervisor
+        self.scope = scope
+    }
 
     // MARK: - Public API
 
@@ -45,11 +56,15 @@ final class VoiceSynthesisService {
 
     /// Stop all speech and clear queue/buffer.
     func stop() {
-        currentProcess?.terminate()
-        currentProcess = nil
+        generation &+= 1
         speechQueue.removeAll()
         streamingBuffer = ""
+        isStartingProcess = false
         isSpeaking = false
+
+        Task { [supervisor, scope] in
+            await supervisor.terminate(scope: scope, policy: .immediateKill)
+        }
     }
 
     // MARK: - Private queue
@@ -75,31 +90,71 @@ final class VoiceSynthesisService {
     }
 
     private func playNextIfIdle() {
-        guard !isSpeaking, !speechQueue.isEmpty else { return }
+        guard !isSpeaking, !isStartingProcess, !speechQueue.isEmpty else { return }
         let next = speechQueue.removeFirst()
         startProcess(text: next, drainQueueWhenDone: true)
     }
 
     private func startProcess(text: String, drainQueueWhenDone: Bool) {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/say")
+        isStartingProcess = true
+        let sequence = generation
         let wpm = max(100, min(400, Int((currentRate * 400).rounded())))
-        process.arguments = ["-r", "\(wpm)", text + " [[slnc 80]]"]
-        process.terminationHandler = { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.currentProcess = nil
-                self.isSpeaking = false
-                if drainQueueWhenDone { self.playNextIfIdle() }
+
+        let request = SubprocessRequest(
+            executable: "/usr/bin/say",
+            arguments: ["-r", "\(wpm)", text + " [[slnc 80]]"],
+            scope: scope,
+            captureOutput: false
+        )
+
+        Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                let handle = try await self.supervisor.start(request) { [weak self] _ in
+                    await MainActor.run {
+                        guard let self else { return }
+                        self.finishCurrentPlaybackIfNeeded(
+                            sequence: sequence,
+                            drainQueueWhenDone: drainQueueWhenDone
+                        )
+                    }
+                }
+
+                let shouldTerminateImmediately = await MainActor.run { () -> Bool in
+                    guard self.generation == sequence else {
+                        return true
+                    }
+
+                    self.isSpeaking = true
+                    self.isStartingProcess = false
+                    return false
+                }
+
+                if shouldTerminateImmediately {
+                    await self.supervisor.terminate(handle: handle, policy: .immediateKill)
+                }
+            } catch {
+                await MainActor.run {
+                    self.finishCurrentPlaybackIfNeeded(
+                        sequence: sequence,
+                        drainQueueWhenDone: drainQueueWhenDone
+                    )
+                }
             }
         }
-        do {
-            try process.run()
-            currentProcess = process
-            isSpeaking = true
-        } catch {
-            isSpeaking = false
-            if drainQueueWhenDone { playNextIfIdle() }
+    }
+
+    private func finishCurrentPlaybackIfNeeded(
+        sequence: UInt64,
+        drainQueueWhenDone: Bool
+    ) {
+        guard generation == sequence else { return }
+
+        isSpeaking = false
+        isStartingProcess = false
+        if drainQueueWhenDone {
+            playNextIfIdle()
         }
     }
 

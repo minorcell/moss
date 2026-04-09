@@ -52,18 +52,27 @@ final class AgentSessionModel {
     private var currentSessionID: UUID?
     private var lastCollapsedAt: Date?
     private var sessionMemoryMinutes = 7
-    let voiceSynthesis = VoiceSynthesisService()
+    private let subprocessSupervisor: SubprocessSupervisor
+    let voiceSynthesis: VoiceSynthesisService
     private var voiceSpeakEnabled: Bool = false
     private var voiceSpeakRate: Double = 0.5
 
     init(
         client: LLMClient? = LLMClient.makeDefault(),
         store: ConversationStore? = ConversationStore.shared,
-        toolRegistry: ToolRegistry = DefaultToolRegistryFactory.makeDefaultRegistry()
+        subprocessSupervisor: SubprocessSupervisor = SubprocessSupervisor(),
+        toolRegistry: ToolRegistry? = nil
     ) {
+        self.subprocessSupervisor = subprocessSupervisor
+        self.voiceSynthesis = VoiceSynthesisService(
+            supervisor: subprocessSupervisor,
+            scope: .voicePlayback
+        )
         self.client = client
         self.store = store
-        self.toolRegistry = toolRegistry
+        self.toolRegistry = toolRegistry ?? DefaultToolRegistryFactory.makeDefaultRegistry(
+            subprocessSupervisor: subprocessSupervisor
+        )
         self.promptSet = Self.loadPromptSet()
 
         applyConfiguration(Self.loadConfiguration())
@@ -471,6 +480,25 @@ final class AgentSessionModel {
             errorMessage = nil
         } else {
             errorMessage = reloadedErrors.joined(separator: "\n")
+        }
+    }
+
+    func shutdown() {
+        runTask?.cancel()
+        runTask = nil
+        resolveApprovalContinuation(with: false)
+        compactStatusRefreshTask?.cancel()
+        compactStatusRefreshTask = nil
+
+        pendingApproval = nil
+        streamingResponsePreview = nil
+        isLoading = false
+        voiceSynthesis.stop()
+
+        Task { [subprocessSupervisor] in
+            await subprocessSupervisor.terminateAll(
+                policy: .termThenKill(grace: .milliseconds(250))
+            )
         }
     }
 

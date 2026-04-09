@@ -81,7 +81,7 @@ final class MossSettingsViewModel {
     var voiceSpeakRate: Double = 0.5
     var sessionMemoryMinutes = MossConfiguration.default.sessionMemoryMinutes
 
-    let previewSynthesis = VoiceSynthesisService()
+    let previewSynthesis: VoiceSynthesisService
 
     var operationStatus: SettingsOperationStatus = .idle
     var operationHint = "No recent changes."
@@ -93,8 +93,13 @@ final class MossSettingsViewModel {
     init(
         configurationStore: SQLiteConfigurationStore = .init(),
         store: ConversationStore = .shared,
+        subprocessSupervisor: SubprocessSupervisor = SubprocessSupervisor(),
         onConfigurationSaved: @escaping () -> Void = {}
     ) {
+        self.previewSynthesis = VoiceSynthesisService(
+            supervisor: subprocessSupervisor,
+            scope: .settingsPreviewVoice
+        )
         self.configurationStore = configurationStore
         self.store = store
         self.onConfigurationSaved = onConfigurationSaved

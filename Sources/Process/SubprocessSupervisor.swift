@@ -1,0 +1,268 @@
+import Darwin
+import Foundation
+
+private actor SubprocessCompletion {
+    private var result: CommandResult?
+    private var waiters: [CheckedContinuation<CommandResult, Never>] = []
+
+    func wait() async -> CommandResult {
+        if let result {
+            return result
+        }
+
+        return await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func resolve(_ result: CommandResult) {
+        self.result = result
+
+        let continuations = waiters
+        waiters.removeAll()
+
+        for continuation in continuations {
+            continuation.resume(returning: result)
+        }
+    }
+}
+
+actor SubprocessSupervisor {
+    private struct ManagedProcess {
+        let handle: SubprocessHandle
+        let process: Process
+        let scope: SubprocessScope
+        let executable: String
+        let arguments: [String]
+        let startedAt: Date
+        let completion: SubprocessCompletion?
+        let onTermination: (@Sendable (CommandResult) async -> Void)?
+        var processIdentifier: Int32
+        var usesProcessGroup: Bool
+    }
+
+    private var runningProcesses: [UUID: ManagedProcess] = [:]
+
+    func run(_ request: SubprocessRequest) async throws -> CommandResult {
+        try Task.checkCancellation()
+
+        let completion = SubprocessCompletion()
+        let handle = try await startInternal(
+            request: request,
+            completion: completion,
+            onTermination: nil
+        )
+
+        let result = await withTaskCancellationHandler {
+            await completion.wait()
+        } onCancel: {
+            Task {
+                await self.terminate(handle: handle, policy: .immediateKill)
+            }
+        }
+
+        if Task.isCancelled {
+            throw CancellationError()
+        }
+
+        return result
+    }
+
+    func start(
+        _ request: SubprocessRequest,
+        onTermination: (@Sendable (CommandResult) async -> Void)? = nil
+    ) async throws -> SubprocessHandle {
+        try await startInternal(
+            request: request,
+            completion: nil,
+            onTermination: onTermination
+        )
+    }
+
+    func terminate(
+        handle: SubprocessHandle,
+        policy: SubprocessTerminationPolicy = .immediateKill
+    ) async {
+        guard let process = runningProcesses[handle.id] else {
+            return
+        }
+
+        applyTermination(policy, to: process)
+    }
+
+    func terminate(
+        scope: SubprocessScope,
+        policy: SubprocessTerminationPolicy = .immediateKill
+    ) async {
+        terminate(
+            processes: runningProcesses.values.filter { $0.scope == scope },
+            policy: policy
+        )
+    }
+
+    func terminateAll(
+        policy: SubprocessTerminationPolicy = .termThenKill(grace: .milliseconds(250))
+    ) async {
+        terminate(processes: Array(runningProcesses.values), policy: policy)
+    }
+
+    func runningSnapshot() -> [RunningProcessSnapshot] {
+        runningProcesses.values
+            .map { process in
+                RunningProcessSnapshot(
+                    handle: process.handle,
+                    processIdentifier: process.processIdentifier,
+                    scope: process.scope,
+                    executable: process.executable,
+                    arguments: process.arguments,
+                    startedAt: process.startedAt
+                )
+            }
+            .sorted { lhs, rhs in
+                lhs.startedAt < rhs.startedAt
+            }
+    }
+
+    // MARK: - Private
+
+    private func startInternal(
+        request: SubprocessRequest,
+        completion: SubprocessCompletion?,
+        onTermination: (@Sendable (CommandResult) async -> Void)?
+    ) async throws -> SubprocessHandle {
+        let process = Process()
+        process.executableURL = URL(filePath: request.executable)
+        process.arguments = request.arguments
+
+        var stdoutPipe: Pipe?
+        var stderrPipe: Pipe?
+        if request.captureOutput {
+            let createdStdout = Pipe()
+            let createdStderr = Pipe()
+            process.standardOutput = createdStdout
+            process.standardError = createdStderr
+            stdoutPipe = createdStdout
+            stderrPipe = createdStderr
+        }
+
+        let handle = SubprocessHandle(id: UUID())
+        let startedAt = Date.now
+        let capturedStdout = stdoutPipe
+        let capturedStderr = stderrPipe
+
+        process.terminationHandler = { [weak self] process in
+            let stdoutData = capturedStdout?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+            let stderrData = capturedStderr?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+
+            let result = CommandResult(
+                exitCode: process.terminationStatus,
+                stdout: String(data: stdoutData, encoding: .utf8) ?? "",
+                stderr: String(data: stderrData, encoding: .utf8) ?? ""
+            )
+
+            Task {
+                await self?.recordTermination(handleID: handle.id, result: result)
+            }
+        }
+
+        runningProcesses[handle.id] = ManagedProcess(
+            handle: handle,
+            process: process,
+            scope: request.scope,
+            executable: request.executable,
+            arguments: request.arguments,
+            startedAt: startedAt,
+            completion: completion,
+            onTermination: onTermination,
+            processIdentifier: 0,
+            usesProcessGroup: false
+        )
+
+        do {
+            try process.run()
+        } catch {
+            runningProcesses.removeValue(forKey: handle.id)
+            throw error
+        }
+
+        if var running = runningProcesses[handle.id] {
+            running.processIdentifier = process.processIdentifier
+
+            if request.createSeparateProcessGroup, running.processIdentifier > 0 {
+                let pid = pid_t(running.processIdentifier)
+                running.usesProcessGroup = setpgid(pid, pid) == 0
+            }
+
+            runningProcesses[handle.id] = running
+        }
+
+        return handle
+    }
+
+    private func recordTermination(handleID: UUID, result: CommandResult) async {
+        guard let managed = runningProcesses.removeValue(forKey: handleID) else {
+            return
+        }
+
+        if let completion = managed.completion {
+            await completion.resolve(result)
+        }
+
+        if let onTermination = managed.onTermination {
+            Task {
+                await onTermination(result)
+            }
+        }
+    }
+
+    private func applyTermination(
+        _ policy: SubprocessTerminationPolicy,
+        to process: ManagedProcess
+    ) {
+        switch policy {
+        case .immediateKill:
+            sendSignal(SIGKILL, to: process)
+
+        case .termThenKill(let grace):
+            sendSignal(SIGTERM, to: process)
+            let handleID = process.handle.id
+            Task {
+                try? await Task.sleep(for: grace)
+                self.forceKillIfStillRunning(handleID: handleID)
+            }
+        }
+    }
+
+    private func terminate(
+        processes: [ManagedProcess],
+        policy: SubprocessTerminationPolicy
+    ) {
+        for process in processes {
+            applyTermination(policy, to: process)
+        }
+    }
+
+    private func forceKillIfStillRunning(handleID: UUID) {
+        guard let process = runningProcesses[handleID] else {
+            return
+        }
+
+        sendSignal(SIGKILL, to: process)
+    }
+
+    private func sendSignal(_ signal: Int32, to process: ManagedProcess) {
+        let pid = process.processIdentifier
+
+        guard pid > 0 else {
+            process.process.terminate()
+            return
+        }
+
+        let target: pid_t = process.usesProcessGroup ? -pid_t(pid) : pid_t(pid)
+        let result = Darwin.kill(target, signal)
+
+        if result != 0, signal == SIGTERM {
+            process.process.terminate()
+        }
+    }
+}
