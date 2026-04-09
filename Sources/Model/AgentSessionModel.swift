@@ -662,7 +662,7 @@ final class AgentSessionModel {
             pendingApproval = nil
             streamingResponsePreview = nil
             lastActivityAt = .now
-            if voiceSpeakEnabled, let text = message.trimmedNonEmpty, text.count <= 300 {
+            if voiceSpeakEnabled, let text = message.trimmedNonEmpty {
                 voiceSynthesis.speak(text, rate: Float(voiceSpeakRate))
             }
 
