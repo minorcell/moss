@@ -135,6 +135,7 @@ final class NotchController {
 
     private func expandAndFocus() async {
         if presentationState != .expanded {
+            sessionModel.startSession()
             await notch.expand()
             presentationState = .expanded
         }

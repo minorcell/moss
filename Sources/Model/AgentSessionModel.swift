@@ -79,7 +79,6 @@ final class AgentSessionModel {
             let turns = store.loadRecentTurns(limit: 24)
             await MainActor.run {
                 self.archivedTurns = turns.filter { $0.runState != .planning && $0.runState != .executing }
-                self.conversationContext = Self.makeConversationContext(from: turns)
             }
         }
     }
@@ -407,19 +406,6 @@ final class AgentSessionModel {
         lines.append(candidate)
     }
 
-    private static func makeConversationContext(from turns: [ConversationTurn]) -> [ChatCompletionsMessageRequest] {
-        let messages = turns
-            .filter { $0.runState == .completed }
-            .flatMap { turn -> [ChatCompletionsMessageRequest] in
-                guard let finalMessage = turn.finalMessage?.trimmedNonEmpty else { return [] }
-                return [
-                    ChatCompletionsMessageRequest(role: "user", content: turn.goal),
-                    ChatCompletionsMessageRequest(role: "assistant", content: finalMessage)
-                ]
-            }
-        return Array(messages.suffix(24))
-    }
-
     var compactRuntimeValueText: String {
         switch runState {
         case .idle:
@@ -488,6 +474,10 @@ final class AgentSessionModel {
         }
     }
 
+    func startSession() {
+        conversationContext = []
+    }
+
     func sendPrompt() async {
         await startTaskFromPrompt()
     }
@@ -533,8 +523,6 @@ final class AgentSessionModel {
             toolRegistry: toolRegistry,
             configuration: runtimeConfiguration
         )
-        let recentMemory = store?.loadRecentTurns(limit: 5, excludingID: taskID) ?? []
-
         runTask = Task { [weak self] in
             guard let self else {
                 return
@@ -544,7 +532,6 @@ final class AgentSessionModel {
                 taskID: taskID,
                 goal: goal,
                 conversationContext: conversationContextSnapshot,
-                recentMemory: recentMemory,
                 onEvent: { event in
                     await MainActor.run {
                         self.consume(event: event, taskID: taskID)

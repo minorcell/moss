@@ -25,7 +25,6 @@ actor AgentOrchestrator {
         taskID: UUID,
         goal: String,
         conversationContext: [ChatCompletionsMessageRequest],
-        recentMemory: [ConversationTurn],
         onEvent: EventSink,
         requestApproval: ApprovalRequester
     ) async -> AgentRunOutcome {
@@ -36,8 +35,7 @@ actor AgentOrchestrator {
         let toolDefinitions = await toolRegistry.allDefinitions()
         var messageHistory = makeInitialMessageHistory(
             goal: goal,
-            conversationContext: conversationContext,
-            recentMemory: recentMemory
+            conversationContext: conversationContext
         )
 
         for iteration in 1...configuration.clampedMaxSteps {
@@ -309,8 +307,7 @@ actor AgentOrchestrator {
 
     private func makeInitialMessageHistory(
         goal: String,
-        conversationContext: [ChatCompletionsMessageRequest],
-        recentMemory: [ConversationTurn]
+        conversationContext: [ChatCompletionsMessageRequest]
     ) -> [ChatCompletionsMessageRequest] {
         var messages: [ChatCompletionsMessageRequest] = []
         messages.append(
@@ -327,16 +324,6 @@ actor AgentOrchestrator {
             )
         )
 
-        let memoryBlock = renderMemoryBlock(recentMemory)
-        if let memoryBlock {
-            messages.append(
-                ChatCompletionsMessageRequest(
-                    role: "system",
-                    content: memoryBlock
-                )
-            )
-        }
-
         if conversationContext.isEmpty == false {
             messages.append(contentsOf: conversationContext)
         }
@@ -348,26 +335,6 @@ actor AgentOrchestrator {
             )
         )
         return messages
-    }
-
-    private func renderMemoryBlock(_ memory: [ConversationTurn]) -> String? {
-        guard memory.isEmpty == false else {
-            return nil
-        }
-
-        let body = memory
-            .prefix(5)
-            .map(\.promptLine)
-            .joined(separator: "\n")
-
-        guard body.trimmedNonEmpty != nil else {
-            return nil
-        }
-
-        return """
-        Recent activity (use for context, don't repeat unless relevant):
-        \(body)
-        """
     }
 
 }
