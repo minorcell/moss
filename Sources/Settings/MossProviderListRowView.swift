@@ -12,20 +12,27 @@ struct MossProviderListRowView: View {
         Button {
             viewModel.selectProvider(provider.id)
         } label: {
-            MossSettingsPanel(cornerRadius: 10, backgroundOpacity: isSelected ? 0.16 : 0.08) {
-                HStack(spacing: 8) {
-                    Image(systemName: isCurrent ? "checkmark.circle.fill" : "circle")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(isCurrent ? 0.88 : 0.42))
-                    Text(provider.displayName)
-                        .font(.callout)
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if isCurrent {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.blue)
                 }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 10)
+
+                Text(provider.displayName)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if isSelected {
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .background(isSelected ? Color.blue.opacity(0.12) : Color.clear)
         }
         .buttonStyle(.plain)
     }

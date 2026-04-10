@@ -5,72 +5,66 @@ struct MossVoiceSectionView: View {
     @Bindable var viewModel: MossSettingsViewModel
 
     var body: some View {
-        MossSettingsPanel(cornerRadius: 18, backgroundOpacity: 0.06) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Speech Output")
-                    .font(.headline)
-                    .foregroundStyle(.white)
+        ScrollView {
+            VStack(spacing: 20) {
+                MossSettingsFormSection(title: "Speech Output") {
+                    MossSettingsFormRow(
+                        title: "Speak Responses",
+                        subtitle: "Reads the final reply aloud using the system default voice. Responses over 300 characters are skipped."
+                    ) {
+                        Toggle("", isOn: $viewModel.voiceSpeakEnabled)
+                            .labelsHidden()
+                    }
 
-                MossSettingsToggleControl(
-                    title: "Speak Responses",
-                    subtitle: "Reads the final reply aloud using the system default voice. Responses over 300 characters are skipped.",
-                    isOn: $viewModel.voiceSpeakEnabled
-                )
-
-                MossSettingsLabeledControl(title: "Speaking Rate") {
-                    MossSettingsPanel {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Spacer(minLength: 0)
-                                Text(rateLabel)
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.8))
-                            }
-                            Slider(value: $viewModel.voiceSpeakRate, in: 0.1...1.0, step: 0.05)
-                                .tint(.white.opacity(0.7))
+                    MossSettingsFormRow(
+                        title: "Speaking Rate",
+                        subtitle: "Adjust how fast the voice reads responses."
+                    ) {
+                        VStack(alignment: .trailing, spacing: 4) {
                             HStack {
                                 Text("Slow")
-                                Spacer()
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+
+                                Slider(value: $viewModel.voiceSpeakRate, in: 0.1...1.0, step: 0.05)
+                                    .frame(width: 150)
+
                                 Text("Fast")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.45))
+
+                            Text(rateLabel)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 12)
+                    }
+                    .opacity(viewModel.voiceSpeakEnabled ? 1 : 0.4)
+                    .disabled(!viewModel.voiceSpeakEnabled)
+                }
+
+                MossSettingsFormSection {
+                    MossSettingsInlineFormRow {
+                        HStack {
+                            if viewModel.previewSynthesis.isSpeaking {
+                                Button("Stop", systemImage: "stop.fill", action: viewModel.stopVoice)
+                            } else {
+                                Button("Test Voice", systemImage: "speaker.wave.2", action: viewModel.testVoice)
+                                    .disabled(!viewModel.voiceSpeakEnabled)
+                            }
+
+                            Spacer()
+                        }
                     }
                 }
-                .disabled(!viewModel.voiceSpeakEnabled)
-                .opacity(viewModel.voiceSpeakEnabled ? 1 : 0.4)
 
-                HStack(spacing: 10) {
-                    if viewModel.previewSynthesis.isSpeaking {
-                        Button("Stop", systemImage: "stop.fill") {
-                            viewModel.stopVoice()
-                        }
-                        .buttonStyle(SettingsButtonStyle())
-                    } else {
-                        Button("Test Voice", systemImage: "speaker.wave.2") {
-                            viewModel.testVoice()
-                        }
-                        .buttonStyle(SettingsButtonStyle())
-                        .disabled(!viewModel.voiceSpeakEnabled)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    Button("Reload", systemImage: "arrow.clockwise") {
-                        viewModel.reloadAll()
-                    }
-                    .buttonStyle(SettingsButtonStyle())
-
-                    Button("Save", systemImage: viewModel.saveButtonSymbolName) {
-                        viewModel.saveConfiguration()
-                    }
-                    .buttonStyle(SettingsButtonStyle(prominence: .prominent))
-                }
+                MossSettingsActionBar(
+                    onSave: viewModel.saveConfiguration,
+                    onReload: viewModel.reloadAll,
+                    saveButtonSymbolName: viewModel.saveButtonSymbolName
+                )
             }
-            .padding(20)
+            .padding()
         }
     }
 

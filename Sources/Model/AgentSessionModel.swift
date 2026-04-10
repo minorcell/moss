@@ -173,6 +173,7 @@ final class AgentSessionModel {
     var turnMessages: [AgentTurnMessage] {
         var messages = archivedTurns.compactMap { Self.makeTurnMessage(from: $0, pendingApproval: nil, isLoading: false, streamingPreview: nil, runState: $0.runState, errorMessage: nil) }
         if let current = currentTurnMessage {
+            messages.removeAll { $0.id == current.id }
             messages.append(current)
         }
         return Array(messages.suffix(3))
@@ -299,7 +300,8 @@ final class AgentSessionModel {
             )
         }
 
-        if let finalMessage = currentTurn?.finalMessage?.trimmedNonEmpty {
+        if let finalMessage = currentTurn?.finalMessage?.trimmedNonEmpty,
+           shouldAppendTaskFinalMessage(finalMessage, existingLines: lines) {
             appendLine(
                 AgentTurnLine(
                     id: "task-final",
@@ -383,7 +385,8 @@ final class AgentSessionModel {
             Self.appendLineTo(&lines, AgentTurnLine(id: "streaming-preview", kind: .reasoning, text: preview))
         }
 
-        if let finalMessage = turn.finalMessage?.trimmedNonEmpty {
+        if let finalMessage = turn.finalMessage?.trimmedNonEmpty,
+           Self.shouldAppendTaskFinalMessage(finalMessage, existingLines: lines) {
             Self.appendLineTo(&lines, AgentTurnLine(id: "task-final", kind: .final, text: finalMessage))
         }
 
@@ -948,6 +951,27 @@ final class AgentSessionModel {
 
         if existingLines.contains(where: { line in
             line.text == failureMessage || line.text.contains(failureMessage)
+        }) {
+            return false
+        }
+
+        return true
+    }
+
+    private func shouldAppendTaskFinalMessage(_ finalMessage: String, existingLines: [AgentTurnLine]) -> Bool {
+        Self.shouldAppendTaskFinalMessage(finalMessage, existingLines: existingLines)
+    }
+
+    private static func shouldAppendTaskFinalMessage(_ finalMessage: String, existingLines: [AgentTurnLine]) -> Bool {
+        guard finalMessage.trimmedNonEmpty != nil else {
+            return false
+        }
+
+        if existingLines.contains(where: { line in
+            if case .final = line.kind {
+                return line.text == finalMessage
+            }
+            return false
         }) {
             return false
         }

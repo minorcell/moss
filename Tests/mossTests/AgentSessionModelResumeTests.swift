@@ -110,6 +110,60 @@ final class AgentSessionModelResumeTests: XCTestCase {
         XCTAssertEqual(model.archivedTurns.map(\.goal), ["goal-1"])
     }
 
+    func testAssistantTurnLinesDoNotDuplicateFinalMessageWhenFinalStepExists() {
+        let model = makeModel()
+        let finalText = "你好。"
+
+        model.currentTurn = ConversationTurn(
+            goal: "你好啊",
+            runState: .completed,
+            finalMessage: finalText,
+            steps: [
+                AgentStepRecord(
+                    index: 1,
+                    kind: .final,
+                    status: .completed,
+                    title: "Task completed",
+                    detail: finalText
+                )
+            ]
+        )
+
+        let finalLines = model.assistantTurnLines.filter { line in
+            if case .final = line.kind {
+                return true
+            }
+            return false
+        }
+
+        XCTAssertEqual(finalLines.count, 1)
+        XCTAssertEqual(finalLines.first?.text, finalText)
+    }
+
+    func testTurnMessagesPreferCurrentTurnWhenArchivedContainsSameTurnID() {
+        let model = makeModel()
+        let sharedID = UUID()
+
+        model.archivedTurns = [
+            ConversationTurn(
+                id: sharedID,
+                goal: "你好啊",
+                runState: .completed,
+                finalMessage: "旧结果"
+            )
+        ]
+        model.currentTurn = ConversationTurn(
+            id: sharedID,
+            goal: "你好啊",
+            runState: .completed,
+            finalMessage: "新结果"
+        )
+
+        let messages = model.turnMessages
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertEqual(messages.first?.assistantLines.last?.text, "新结果")
+    }
+
     private func makeModel() -> AgentSessionModel {
         AgentSessionModel(
             client: nil,

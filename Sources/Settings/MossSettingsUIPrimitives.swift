@@ -1,67 +1,109 @@
 import SwiftUI
 
-struct MossSettingsPanel<Content: View>: View {
-    let cornerRadius: CGFloat
-    let backgroundOpacity: Double
+// MARK: - Form Section Card
+
+struct MossSettingsFormSection<Content: View>: View {
     private let content: Content
+    private let title: String?
 
-    init(
-        cornerRadius: CGFloat = 12,
-        backgroundOpacity: Double = 0.08,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.cornerRadius = cornerRadius
-        self.backgroundOpacity = backgroundOpacity
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .background(.white.opacity(backgroundOpacity))
-            .clipShape(.rect(cornerRadius: cornerRadius))
-    }
-}
-
-struct MossSettingsLabeledControl<Content: View>: View {
-    let title: String
-    private let content: Content
-
-    init(title: String, @ViewBuilder content: () -> Content) {
+    init(title: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.66))
-            content
+        VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                Text(title)
+                    .font(.headline)
+                    .padding(.horizontal)
+                    .padding(.top)
+                    .padding(.bottom, 4)
+            }
+
+            VStack(spacing: 1) {
+                content
+            }
+            .background(Color.primary.opacity(0.04))
+            .clipShape(.rect(cornerRadius: 12))
         }
     }
 }
 
-struct MossSettingsToggleControl: View {
-    let title: String
-    let subtitle: String
-    @Binding var isOn: Bool
+// MARK: - Form Row
+
+struct MossSettingsFormRow<Content: View>: View {
+    private let title: String
+    private let subtitle: String?
+    private let content: Content
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content()
+    }
 
     var body: some View {
-        MossSettingsPanel {
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: $isOn) {
-                    Text(title)
-                        .foregroundStyle(.white)
-                }
-                .toggleStyle(.switch)
-                .tint(.white.opacity(0.7))
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(.primary)
 
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.58))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
+
+            Spacer(minLength: 16)
+
+            content
         }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(Color.primary.opacity(0.02))
+    }
+}
+
+// MARK: - Inline Form Row (for controls that need full width)
+
+struct MossSettingsInlineFormRow<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .background(Color.primary.opacity(0.02))
+    }
+}
+
+// MARK: - Settings Action Bar
+
+struct MossSettingsActionBar: View {
+    let onSave: () -> Void
+    let onReload: () -> Void
+    let saveButtonSymbolName: String
+
+    var body: some View {
+        HStack {
+            Spacer()
+
+            Button("Reload", systemImage: "arrow.clockwise", action: onReload)
+
+            Button("Save", systemImage: saveButtonSymbolName, action: onSave)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut("s", modifiers: .command)
+        }
+        .padding(.top, 8)
     }
 }
