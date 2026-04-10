@@ -54,6 +54,32 @@ final class MossSettingsViewModel {
         var id: String {
             rawValue
         }
+
+        var displayName: String {
+            switch self {
+            case .provider:
+                return "Provider"
+            case .appearance:
+                return "Appearance"
+            case .sessions:
+                return "Sessions"
+            case .voice:
+                return "Voice"
+            }
+        }
+
+        var symbolName: String {
+            switch self {
+            case .provider:
+                return "cloud"
+            case .appearance:
+                return "paintpalette"
+            case .sessions:
+                return "bubble.left.and.bubble.right"
+            case .voice:
+                return "speaker.wave.3"
+            }
+        }
     }
 
     var selectedSection: Section = .provider

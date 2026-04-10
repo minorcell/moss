@@ -5,30 +5,27 @@ private struct SessionSummaryRowView: View {
     let session: ConversationSessionSummary
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: stateIcon)
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(stateColor)
-                .frame(width: 14)
-                .padding(.top, 2)
+                .frame(width: 16)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(session.displayGoal)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(.body)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(metadataLine)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.4))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
-            Spacer(minLength: 0)
+            Spacer()
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .background(.white.opacity(0.04))
-        .clipShape(.rect(cornerRadius: 8))
+        .padding(.horizontal)
+        .padding(.vertical, 10)
     }
 
     private var stateIcon: String {
@@ -36,7 +33,7 @@ private struct SessionSummaryRowView: View {
     }
 
     private var stateColor: Color {
-        .white.opacity(0.5)
+        .secondary
     }
 
     private var metadataLine: String {
@@ -50,92 +47,86 @@ struct MossSessionsSectionView: View {
     @State private var isConfirmingDeleteAll = false
 
     var body: some View {
-        MossSettingsPanel(cornerRadius: 18, backgroundOpacity: 0.06) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Text("Sessions")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                    Text("\(viewModel.sessionCount)")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.7))
-                    Spacer(minLength: 0)
-
-                    Button("Refresh", systemImage: "arrow.clockwise") {
-                        viewModel.reloadSessions()
+        ScrollView {
+            VStack(spacing: 20) {
+                MossSettingsFormSection(title: "Session Management") {
+                    MossSettingsFormRow(
+                        title: "Session Count",
+                        subtitle: "Total number of conversation sessions."
+                    ) {
+                        Text("\(viewModel.sessionCount)")
+                            .font(.title2.bold().monospacedDigit())
+                            .foregroundStyle(.primary)
                     }
-                    .buttonStyle(SettingsButtonStyle())
+
+                    MossSettingsFormRow(
+                        title: "Memory Window",
+                        subtitle: "Reopen quickly to continue seamlessly; reopen after this window to start clean."
+                    ) {
+                        HStack {
+                            Stepper(
+                                "\(viewModel.sessionMemoryMinutes) min",
+                                value: $viewModel.sessionMemoryMinutes,
+                                in: 1...60,
+                                step: 1
+                            )
+
+                            Text("Remember context after collapse")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(width: 280)
+                    }
                 }
 
-                MossSettingsLabeledControl(title: "Memory Window") {
-                    MossSettingsPanel {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Stepper(value: $viewModel.sessionMemoryMinutes, in: 1...60, step: 1) {
-                                HStack {
-                                    Text("Remember context after collapse")
-                                        .foregroundStyle(.white)
-                                    Spacer(minLength: 0)
-                                    Text("\(viewModel.sessionMemoryMinutes) min")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.white.opacity(0.8))
+                if !viewModel.sessions.isEmpty {
+                    MossSettingsFormSection(title: "Recent Sessions") {
+                        ScrollView {
+                            LazyVStack(spacing: 1) {
+                                ForEach(viewModel.sessions) { session in
+                                    SessionSummaryRowView(session: session)
                                 }
                             }
-                            .tint(.white.opacity(0.78))
-
-                            Text("Reopen quickly to continue seamlessly; reopen after this window to start clean.")
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.5))
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 12)
+                        .scrollIndicators(.hidden)
+                        .frame(minHeight: 200, maxHeight: 320)
                     }
-                }
-
-                if viewModel.sessions.isEmpty {
-                    VStack(spacing: 6) {
-                        Text("No sessions yet.")
-                            .foregroundStyle(.white.opacity(0.76))
-                        Text("Conversation history is managed automatically.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.45))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
                 } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(viewModel.sessions) { session in
-                                SessionSummaryRowView(session: session)
+                    MossSettingsFormSection {
+                        VStack(spacing: 8) {
+                            Text("No sessions yet.")
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text("Conversation history is managed automatically.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 40)
+                    }
+                }
+
+                MossSettingsFormSection {
+                    MossSettingsInlineFormRow {
+                        HStack {
+                            Button("Delete All", systemImage: "trash", role: .destructive) {
+                                isConfirmingDeleteAll = true
                             }
+
+                            Spacer()
+
+                            Button("Refresh", systemImage: "arrow.clockwise", action: viewModel.reloadSessions)
                         }
                     }
-                    .scrollIndicators(.hidden)
-                    .frame(minHeight: 220, maxHeight: 340)
-
-                    Text("Conversation history is managed automatically.")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.45))
                 }
 
-                HStack {
-                    Button("Delete All", systemImage: "trash") {
-                        isConfirmingDeleteAll = true
-                    }
-                    .buttonStyle(SettingsButtonStyle())
-
-                    Spacer(minLength: 0)
-
-                    Button("Reload", systemImage: "arrow.clockwise") {
-                        viewModel.reloadAll()
-                    }
-                    .buttonStyle(SettingsButtonStyle())
-
-                    Button("Save", systemImage: viewModel.saveButtonSymbolName) {
-                        viewModel.saveConfiguration()
-                    }
-                    .buttonStyle(SettingsButtonStyle(prominence: .prominent))
-                }
+                MossSettingsActionBar(
+                    onSave: viewModel.saveConfiguration,
+                    onReload: viewModel.reloadAll,
+                    saveButtonSymbolName: viewModel.saveButtonSymbolName
+                )
             }
-            .padding(18)
+            .padding()
         }
         .confirmationDialog(
             "Delete all sessions?",
@@ -145,9 +136,9 @@ struct MossSessionsSectionView: View {
             Button("Delete All", role: .destructive) {
                 viewModel.deleteAllSessions()
             }
-            Button("Cancel", role: .cancel) {
-                isConfirmingDeleteAll = false
-            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This action cannot be undone. All conversation history will be permanently deleted.")
         }
     }
 }

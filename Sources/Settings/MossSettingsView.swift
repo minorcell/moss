@@ -5,30 +5,34 @@ struct MossSettingsView: View {
     @Bindable var viewModel: MossSettingsViewModel
 
     var body: some View {
-        ZStack {
-            Color.black
-                .ignoresSafeArea()
-
-            VStack(alignment: .leading, spacing: 18) {
-                MossSettingsHeaderView(viewModel: viewModel)
-                MossSettingsSectionPickerView(viewModel: viewModel)
-
-                Group {
-                    switch viewModel.selectedSection {
-                    case .provider:
-                        MossProviderSectionView(viewModel: viewModel)
-                    case .appearance:
-                        MossAppearanceSectionView(viewModel: viewModel)
-                    case .sessions:
-                        MossSessionsSectionView(viewModel: viewModel)
-                    case .voice:
-                        MossVoiceSectionView(viewModel: viewModel)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        NavigationSplitView {
+            List(
+                MossSettingsViewModel.Section.allCases,
+                selection: $viewModel.selectedSection
+            ) { section in
+                Label(section.displayName, systemImage: section.symbolName)
+                    .tag(section)
             }
-            .padding(24)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+        } detail: {
+            detailView
+                .navigationSplitViewColumnWidth(min: 480, ideal: 560)
         }
+        .navigationTitle(viewModel.selectedSection.displayName)
         .frame(minWidth: 760, minHeight: 540)
+    }
+
+    @ViewBuilder
+    private var detailView: some View {
+        switch viewModel.selectedSection {
+        case .provider:
+            MossProviderSectionView(viewModel: viewModel)
+        case .appearance:
+            MossAppearanceSectionView(viewModel: viewModel)
+        case .sessions:
+            MossSessionsSectionView(viewModel: viewModel)
+        case .voice:
+            MossVoiceSectionView(viewModel: viewModel)
+        }
     }
 }
