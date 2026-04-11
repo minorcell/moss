@@ -246,7 +246,7 @@ actor SubprocessSupervisor {
                     outputBuffer.appendStderr(trailingStderr)
                 }
 
-                let output = outputBuffer?.snapshotStrings() ?? ("", "")
+                let output = outputBuffer?.snapshotStrings() ?? (stdout: "", stderr: "")
                 let result = CommandResult(
                     exitCode: process.terminationStatus,
                     stdout: output.stdout,
