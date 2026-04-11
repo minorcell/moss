@@ -47,6 +47,7 @@ excluded:
   - .build
   - Tests
   - .git
+  - docs/architecture
 
 custom_rules:
   no_force_cast:
