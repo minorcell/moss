@@ -12,6 +12,7 @@ enum SQLitePersistenceError: LocalizedError {
     case prepare(String)
     case step(String)
     case bind(String)
+    case requiredTextMissingColumn(Int32)
 
     var errorDescription: String? {
         switch self {
@@ -25,6 +26,8 @@ enum SQLitePersistenceError: LocalizedError {
             return "SQLite step error: \(message)"
         case .bind(let message):
             return "SQLite bind error: \(message)"
+        case .requiredTextMissingColumn(let index):
+            return "SQLite required text missing at column \(index)"
         }
     }
 }
@@ -89,8 +92,8 @@ enum SQLitePersistence {
         try execute(db: db, sql: "COMMIT;")
     }
 
-    static func rollbackTransaction(db: OpaquePointer) {
-        try? execute(db: db, sql: "ROLLBACK;")
+    static func rollbackTransaction(db: OpaquePointer) throws {
+        try execute(db: db, sql: "ROLLBACK;")
     }
 
     static func prepare(db: OpaquePointer, sql: String) throws -> OpaquePointer {
@@ -153,8 +156,11 @@ enum SQLitePersistence {
         return String(cString: pointer)
     }
 
-    static func requiredText(from statement: OpaquePointer, at index: Int32) -> String {
-        optionalText(from: statement, at: index) ?? ""
+    static func requiredText(from statement: OpaquePointer, at index: Int32, db: OpaquePointer) throws -> String {
+        guard let value = optionalText(from: statement, at: index) else {
+            throw SQLitePersistenceError.requiredTextMissingColumn(index)
+        }
+        return value
     }
 
     static func databaseErrorMessage(_ db: OpaquePointer?) -> String {
@@ -369,7 +375,7 @@ enum SQLitePersistence {
                 throw SQLitePersistenceError.step(databaseErrorMessage(db))
             }
 
-            let name = requiredText(from: statement, at: 1)
+            let name = try requiredText(from: statement, at: 1, db: db)
             if name == column {
                 return true
             }

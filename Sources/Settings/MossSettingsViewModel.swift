@@ -238,7 +238,7 @@ final class MossSettingsViewModel {
     func reloadSessions() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let sessions = self.store.loadRecentSessions(limit: 999)
+            let sessions = await self.store.loadRecentSessions(limit: 999)
             self.sessions = sessions
             self.sessionCount = sessions.count
             self.operationStatus = .success

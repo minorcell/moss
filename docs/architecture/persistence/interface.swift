@@ -50,7 +50,7 @@ enum SQLitePersistence {
     
     /// 回滚事务
     /// - Parameter db: 数据库句柄
-    static func rollbackTransaction(db: OpaquePointer)
+    static func rollbackTransaction(db: OpaquePointer) throws
     
     /// 准备 SQL 语句
     /// - Parameters:
@@ -124,7 +124,7 @@ enum SQLitePersistence {
     ///   - statement: 语句句柄
     ///   - index: 列索引（从 0 开始）
     /// - Returns: 文本值
-    static func requiredText(from statement: OpaquePointer, at index: Int32) -> String
+    static func requiredText(from statement: OpaquePointer, at index: Int32, db: OpaquePointer) throws -> String
     
     /// 获取数据库错误消息
     /// - Parameter db: 数据库句柄
