@@ -87,7 +87,7 @@ enum SQLitePersistence {
     static func execute(db: OpaquePointer, sql: String) throws
     static func beginTransaction(db: OpaquePointer) throws
     static func commitTransaction(db: OpaquePointer) throws
-    static func rollbackTransaction(db: OpaquePointer)
+    static func rollbackTransaction(db: OpaquePointer) throws
     static func prepare(db: OpaquePointer, sql: String) throws -> OpaquePointer
     static func stepDone(statement: OpaquePointer, db: OpaquePointer) throws
     // ... 绑定和读取方法

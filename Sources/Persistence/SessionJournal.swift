@@ -1,8 +1,10 @@
 import Foundation
+import OSLog
 import SQLite3
 
 actor ConversationStore {
     static let shared = ConversationStore()
+    private static let logger = Logger(subsystem: "com.minorcell.moss", category: "persistence")
 
     func ensureStorageReady() throws {
         try SQLitePersistence.ensureReady()
@@ -57,7 +59,7 @@ actor ConversationStore {
                 try SQLitePersistence.stepDone(statement: turnStatement, db: db)
             }
         } catch {
-            // Persistence must never crash the app.
+            Self.reportNonFatalPersistenceError(context: "saveTurn", error: error)
         }
     }
 
@@ -70,7 +72,7 @@ actor ConversationStore {
 
     // MARK: - Read
 
-    nonisolated func loadRecentSessions(limit: Int = 24) -> [ConversationSessionSummary] {
+    func loadRecentSessions(limit: Int = 24) async -> [ConversationSessionSummary] {
         do {
             return try SQLitePersistence.withDatabase { db in
                 let sql = """
@@ -109,7 +111,7 @@ actor ConversationStore {
                         throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
                     }
 
-                    if let session = Self.parseSessionSummary(from: statement) {
+                    if let session = try Self.parseSessionSummary(from: statement, db: db) {
                         sessions.append(session)
                     }
                 }
@@ -117,21 +119,22 @@ actor ConversationStore {
                 return sessions
             }
         } catch {
+            Self.reportNonFatalPersistenceError(context: "loadRecentSessions", error: error)
             return []
         }
     }
 
     // MARK: - Helpers
 
-    private static func parseSessionSummary(from statement: OpaquePointer) -> ConversationSessionSummary? {
-        let idText = SQLitePersistence.requiredText(from: statement, at: 0)
+    private static func parseSessionSummary(from statement: OpaquePointer, db: OpaquePointer) throws -> ConversationSessionSummary? {
+        let idText = try SQLitePersistence.requiredText(from: statement, at: 0, db: db)
         guard let id = UUID(uuidString: idText) else {
             return nil
         }
 
-        let lastActivityAtText = SQLitePersistence.requiredText(from: statement, at: 1)
+        let lastActivityAtText = try SQLitePersistence.requiredText(from: statement, at: 1, db: db)
         let turnCount = Int(sqlite3_column_int64(statement, 2))
-        let latestGoal = SQLitePersistence.requiredText(from: statement, at: 3)
+        let latestGoal = try SQLitePersistence.requiredText(from: statement, at: 3, db: db)
 
         let lastActivityAt = (try? Date(lastActivityAtText, strategy: .iso8601)) ?? .now
 
@@ -149,6 +152,12 @@ actor ConversationStore {
             return "[]"
         }
         return text
+    }
+
+    private nonisolated static func reportNonFatalPersistenceError(context: String, error: Error) {
+        let message = "Persistence \(context) failed: \(error.localizedDescription)"
+        logger.error("\(message, privacy: .public)")
+        assertionFailure(message)
     }
 
 }

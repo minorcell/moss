@@ -54,15 +54,15 @@ struct SQLiteConfigurationStore {
             throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
         }
 
-        let compactStatusRaw = SQLitePersistence.requiredText(from: statement, at: 0)
+        let compactStatusRaw = try SQLitePersistence.requiredText(from: statement, at: 0, db: db)
         let compactSideWidth = CompactNotchLayout.clampedSideWidth(sqlite3_column_double(statement, 1))
         let compactShowLeadingLogo = sqlite3_column_int(statement, 2) != 0
         let compactShowStatusIcon = sqlite3_column_int(statement, 3) != 0
-        let keyboardTriggerModeRaw = SQLitePersistence.requiredText(from: statement, at: 4)
-        let keyboardTriggerTimingRaw = SQLitePersistence.requiredText(from: statement, at: 5)
+        let keyboardTriggerModeRaw = try SQLitePersistence.requiredText(from: statement, at: 4, db: db)
+        let keyboardTriggerTimingRaw = try SQLitePersistence.requiredText(from: statement, at: 5, db: db)
         let agentMaxSteps = Int(sqlite3_column_int64(statement, 6))
         let agentStepTimeoutSeconds = Int(sqlite3_column_int64(statement, 7))
-        let agentApprovalPolicyRaw = SQLitePersistence.requiredText(from: statement, at: 8)
+        let agentApprovalPolicyRaw = try SQLitePersistence.requiredText(from: statement, at: 8, db: db)
         let voiceSpeakEnabled = sqlite3_column_int(statement, 9) != 0
         let voiceSpeakRate = sqlite3_column_double(statement, 10)
         let sessionMemoryMinutes = Int(sqlite3_column_int64(statement, 11))
@@ -105,11 +105,11 @@ struct SQLiteConfigurationStore {
                 throw SQLitePersistenceError.step(SQLitePersistence.databaseErrorMessage(db))
             }
 
-            let id = SQLitePersistence.requiredText(from: statement, at: 0)
-            let name = SQLitePersistence.requiredText(from: statement, at: 1)
-            let baseURL = SQLitePersistence.requiredText(from: statement, at: 2)
-            let envAPIKey = SQLitePersistence.requiredText(from: statement, at: 3)
-            let modelID = SQLitePersistence.requiredText(from: statement, at: 4)
+            let id = try SQLitePersistence.requiredText(from: statement, at: 0, db: db)
+            let name = try SQLitePersistence.requiredText(from: statement, at: 1, db: db)
+            let baseURL = try SQLitePersistence.requiredText(from: statement, at: 2, db: db)
+            let envAPIKey = try SQLitePersistence.requiredText(from: statement, at: 3, db: db)
+            let modelID = try SQLitePersistence.requiredText(from: statement, at: 4, db: db)
             let isCurrent = sqlite3_column_int(statement, 5) != 0
 
             guard id.trimmedNonEmpty != nil,
@@ -141,8 +141,16 @@ struct SQLiteConfigurationStore {
             try upsertSettings(configuration, in: db)
             try SQLitePersistence.commitTransaction(db: db)
         } catch {
-            SQLitePersistence.rollbackTransaction(db: db)
-            throw error
+            let transactionError = error
+            do {
+                try SQLitePersistence.rollbackTransaction(db: db)
+            } catch let rollbackError {
+                throw SQLitePersistenceError.transactionRollback(
+                    transaction: transactionError,
+                    rollback: rollbackError
+                )
+            }
+            throw transactionError
         }
     }
 

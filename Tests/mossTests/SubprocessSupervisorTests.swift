@@ -93,6 +93,22 @@ final class SubprocessSupervisorTests: XCTestCase {
         )
     }
 
+    func testRunTruncatesLargeCapturedOutput() async throws {
+        let supervisor = SubprocessSupervisor()
+        let result = try await supervisor.run(
+            SubprocessRequest(
+                executable: "/bin/sh",
+                arguments: ["-c", "yes x | head -c 1200000"],
+                scope: .tooling
+            )
+        )
+
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertTrue(result.stdout.contains("[truncated"))
+        XCTAssertTrue(result.stdout.count < 1_300_000)
+        XCTAssertTrue(result.stderr.isEmpty)
+    }
+
     private func waitUntilRunningCount(
         supervisor: SubprocessSupervisor,
         expectedCount: Int,

@@ -1,6 +1,68 @@
 import Darwin
 import Foundation
 
+// NSFileHandle readability callbacks can arrive from arbitrary threads, so this buffer
+// uses an internal lock for synchronization and is explicitly marked @unchecked Sendable.
+private final class CapturedOutputBuffer: @unchecked Sendable {
+    private struct BufferedStream {
+        var data = Data()
+        var droppedByteCount = 0
+    }
+
+    private let maxBytesPerStream: Int
+    private var stdout = BufferedStream()
+    private var stderr = BufferedStream()
+    private let lock = NSLock()
+
+    init(maxBytesPerStream: Int) {
+        self.maxBytesPerStream = max(1, maxBytesPerStream)
+    }
+
+    func appendStdout(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        append(data, to: &stdout)
+    }
+
+    func appendStderr(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        append(data, to: &stderr)
+    }
+
+    func snapshotStrings() -> (stdout: String, stderr: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (
+            makeOutputText(from: stdout),
+            makeOutputText(from: stderr)
+        )
+    }
+
+    private func append(_ data: Data, to stream: inout BufferedStream) {
+        guard !data.isEmpty else {
+            return
+        }
+
+        let remaining = max(0, maxBytesPerStream - stream.data.count)
+        if remaining > 0 {
+            stream.data.append(data.prefix(remaining))
+        }
+
+        if data.count > remaining {
+            stream.droppedByteCount += data.count - remaining
+        }
+    }
+
+    private func makeOutputText(from stream: BufferedStream) -> String {
+        var text = String(decoding: stream.data, as: UTF8.self)
+        if stream.droppedByteCount > 0 {
+            text += "\n[truncated \(stream.droppedByteCount) bytes]"
+        }
+        return text
+    }
+}
+
 private actor SubprocessCompletion {
     private var result: CommandResult?
     private var waiters: [CheckedContinuation<CommandResult, Never>] = []
@@ -28,6 +90,8 @@ private actor SubprocessCompletion {
 }
 
 actor SubprocessSupervisor {
+    private static let maxCapturedOutputBytesPerStream = 1_048_576
+
     private struct ManagedProcess {
         let handle: SubprocessHandle
         let process: Process
@@ -149,18 +213,45 @@ actor SubprocessSupervisor {
         let startedAt = Date.now
         let capturedStdout = stdoutPipe
         let capturedStderr = stderrPipe
+        let outputBuffer = request.captureOutput ? CapturedOutputBuffer(
+            maxBytesPerStream: Self.maxCapturedOutputBytesPerStream
+        ) : nil
 
-        process.terminationHandler = { [weak self] process in
-            let stdoutData = capturedStdout?.fileHandleForReading.readDataToEndOfFile() ?? Data()
-            let stderrData = capturedStderr?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+        if let capturedStdout, let outputBuffer {
+            capturedStdout.fileHandleForReading.readabilityHandler = { handle in
+                let data = handle.availableData
+                guard !data.isEmpty else { return }
+                outputBuffer.appendStdout(data)
+            }
+        }
 
-            let result = CommandResult(
-                exitCode: process.terminationStatus,
-                stdout: String(data: stdoutData, encoding: .utf8) ?? "",
-                stderr: String(data: stderrData, encoding: .utf8) ?? ""
-            )
+        if let capturedStderr, let outputBuffer {
+            capturedStderr.fileHandleForReading.readabilityHandler = { handle in
+                let data = handle.availableData
+                guard !data.isEmpty else { return }
+                outputBuffer.appendStderr(data)
+            }
+        }
+
+        process.terminationHandler = { @Sendable [weak self] process in
+            capturedStdout?.fileHandleForReading.readabilityHandler = nil
+            capturedStderr?.fileHandleForReading.readabilityHandler = nil
+
+            let trailingStdout = capturedStdout?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+            let trailingStderr = capturedStderr?.fileHandleForReading.readDataToEndOfFile() ?? Data()
 
             Task {
+                if let outputBuffer {
+                    outputBuffer.appendStdout(trailingStdout)
+                    outputBuffer.appendStderr(trailingStderr)
+                }
+
+                let output = outputBuffer?.snapshotStrings() ?? (stdout: "", stderr: "")
+                let result = CommandResult(
+                    exitCode: process.terminationStatus,
+                    stdout: output.stdout,
+                    stderr: output.stderr
+                )
                 await self?.recordTermination(handleID: handle.id, result: result)
             }
         }
