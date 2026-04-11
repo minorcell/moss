@@ -13,6 +13,7 @@ enum SQLitePersistenceError: LocalizedError {
     case step(String)
     case bind(String)
     case requiredTextMissingColumn(Int32)
+    case transactionRollback(transaction: any Error, rollback: any Error)
 
     var errorDescription: String? {
         switch self {
@@ -27,7 +28,9 @@ enum SQLitePersistenceError: LocalizedError {
         case .bind(let message):
             return "SQLite bind error: \(message)"
         case .requiredTextMissingColumn(let index):
-            return "SQLite required text missing at column \(index)"
+            return "SQLite query result column \(index) returned NULL when a non-null text value was required"
+        case .transactionRollback(let transaction, let rollback):
+            return "SQLite transaction failed (\(transaction.localizedDescription)); rollback also failed (\(rollback.localizedDescription))"
         }
     }
 }

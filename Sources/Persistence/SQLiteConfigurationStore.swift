@@ -145,8 +145,9 @@ struct SQLiteConfigurationStore {
             do {
                 try SQLitePersistence.rollbackTransaction(db: db)
             } catch let rollbackError {
-                throw SQLitePersistenceError.execute(
-                    "Transaction failed (\(transactionError.localizedDescription)) and rollback failed (\(rollbackError.localizedDescription))"
+                throw SQLitePersistenceError.transactionRollback(
+                    transaction: transactionError,
+                    rollback: rollbackError
                 )
             }
             throw transactionError

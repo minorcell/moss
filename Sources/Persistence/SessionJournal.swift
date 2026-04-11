@@ -1,8 +1,10 @@
 import Foundation
+import OSLog
 import SQLite3
 
 actor ConversationStore {
     static let shared = ConversationStore()
+    private static let logger = Logger(subsystem: "com.minorcell.moss", category: "persistence")
 
     func ensureStorageReady() throws {
         try SQLitePersistence.ensureReady()
@@ -153,8 +155,9 @@ actor ConversationStore {
     }
 
     private nonisolated static func reportNonFatalPersistenceError(context: String, error: Error) {
-        NSLog("ConversationStore \(context) failed: \(error.localizedDescription)")
-        assertionFailure("ConversationStore \(context) failed: \(error.localizedDescription)")
+        let message = "Persistence \(context) failed: \(error.localizedDescription)"
+        logger.error("\(message, privacy: .public)")
+        assertionFailure(message)
     }
 
 }

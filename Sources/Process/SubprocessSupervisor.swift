@@ -1,7 +1,9 @@
 import Darwin
 import Foundation
 
-private actor CapturedOutputBuffer {
+// NSFileHandle readability callbacks can arrive from arbitrary threads, so this buffer
+// uses an internal lock for synchronization and is explicitly marked @unchecked Sendable.
+private final class CapturedOutputBuffer: @unchecked Sendable {
     private struct BufferedStream {
         var data = Data()
         var droppedByteCount = 0
@@ -10,21 +12,28 @@ private actor CapturedOutputBuffer {
     private let maxBytesPerStream: Int
     private var stdout = BufferedStream()
     private var stderr = BufferedStream()
+    private let lock = NSLock()
 
     init(maxBytesPerStream: Int) {
         self.maxBytesPerStream = max(1, maxBytesPerStream)
     }
 
     func appendStdout(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
         append(data, to: &stdout)
     }
 
     func appendStderr(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
         append(data, to: &stderr)
     }
 
     func snapshotStrings() -> (stdout: String, stderr: String) {
-        (
+        lock.lock()
+        defer { lock.unlock() }
+        return (
             makeOutputText(from: stdout),
             makeOutputText(from: stderr)
         )
@@ -212,9 +221,7 @@ actor SubprocessSupervisor {
             capturedStdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 guard !data.isEmpty else { return }
-                Task {
-                    await outputBuffer.appendStdout(data)
-                }
+                outputBuffer.appendStdout(data)
             }
         }
 
@@ -222,13 +229,11 @@ actor SubprocessSupervisor {
             capturedStderr.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 guard !data.isEmpty else { return }
-                Task {
-                    await outputBuffer.appendStderr(data)
-                }
+                outputBuffer.appendStderr(data)
             }
         }
 
-        process.terminationHandler = { [weak self] process in
+        process.terminationHandler = { @Sendable [weak self] process in
             capturedStdout?.fileHandleForReading.readabilityHandler = nil
             capturedStderr?.fileHandleForReading.readabilityHandler = nil
 
@@ -237,11 +242,11 @@ actor SubprocessSupervisor {
 
             Task {
                 if let outputBuffer {
-                    await outputBuffer.appendStdout(trailingStdout)
-                    await outputBuffer.appendStderr(trailingStderr)
+                    outputBuffer.appendStdout(trailingStdout)
+                    outputBuffer.appendStderr(trailingStderr)
                 }
 
-                let output = await outputBuffer?.snapshotStrings() ?? ("", "")
+                let output = outputBuffer?.snapshotStrings() ?? ("", "")
                 let result = CommandResult(
                     exitCode: process.terminationStatus,
                     stdout: output.stdout,
