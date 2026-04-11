@@ -186,7 +186,7 @@ class SQLiteConfigurationStore {
     func saveSettings(_ settings: MossSettings) throws
 }
 
-// MARK: - SessionJournal
+// MARK: - ConversationStore
 
 /// 会话日志，管理对话历史持久化
 /// 
@@ -195,9 +195,9 @@ class SQLiteConfigurationStore {
 /// - 加载对话轮次
 /// - 按会话查询
 /// - 按时间排序
-class SessionJournal {
+class ConversationStore {
     /// 共享实例
-    static let shared: SessionJournal
+    static let shared: ConversationStore
     
     /// 初始化会话日志
     private init()

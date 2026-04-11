@@ -210,8 +210,8 @@ protocol CommandRunning {
     var arguments: [String] { get }
 }
 
-/// 命令结果（可选）
-protocol CommandResult {
+/// 命令结果协议（可选）
+protocol CommandResultProtocol {
     var exitCode: Int { get }
     var stdout: String { get }
     var stderr: String { get }

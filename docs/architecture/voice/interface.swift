@@ -43,7 +43,7 @@ final class VoiceSynthesisService {
     /// 
     /// - Parameters:
     ///   - text: 要朗读的文本
-    ///   - rate: 播放速率（0.0-1.0）
+    ///   - rate: 播放速率（0.0-2.0）
     func speak(_ text: String, rate: Float = 0.5)
     
     /// 追加流式文本
@@ -52,14 +52,14 @@ final class VoiceSynthesisService {
     /// 
     /// - Parameters:
     ///   - delta: 文本增量
-    ///   - rate: 播放速率（0.0-1.0）
+    ///   - rate: 播放速率（0.0-2.0）
     func appendStreamingText(_ delta: String, rate: Float)
     
     /// 刷新流式文本
     /// 
     /// 将缓冲区中的剩余文本加入队列
     /// 
-    /// - Parameter rate: 播放速率（0.0-1.0）
+    /// - Parameter rate: 播放速率（0.0-2.0）
     func flushStreamingText(rate: Float)
     
     /// 停止播放

@@ -30,7 +30,7 @@ Persistence 模块负责数据持久化，包括配置存储和对话历史管�
 ```
 ┌─────────────────────────────────┐
 │   高层 API (SQLiteConfigurationStore,  │
-│   SessionJournal)                      │
+│   ConversationStore)                   │
 └──────────────┬──────────────────────┘
                │
 ┌──────────────▼──────────────────────┐
@@ -174,7 +174,7 @@ class SQLiteConfigurationStore {
 }
 ```
 
-### SessionJournal
+### ConversationStore
 
 **职责**: 管理对话历史持久化
 
@@ -187,7 +187,7 @@ class SQLiteConfigurationStore {
 **主要方法**:
 
 ```swift
-class SessionJournal {
+class ConversationStore {
     func saveTurn(_ turn: ConversationTurn) async throws
     func loadTurns(...) async throws -> [ConversationTurn]
     func loadTurnsBySession(sessionID: UUID) async throws -> [ConversationTurn]
@@ -229,7 +229,7 @@ class SessionJournal {
 
 **影响**：
 - SQLitePersistence: 底层操作
-- SQLiteConfigurationStore/SessionJournal: 中层业务逻辑
+- SQLiteConfigurationStore/ConversationStore: 中层业务逻辑
 - Model 层: 高层使用
 
 ### 决策 3：自动迁移
@@ -308,7 +308,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant Model as AgentSessionModel
-    participant Journal as SessionJournal
+    participant Journal as ConversationStore
     participant Persistence as SQLitePersistence
     participant DB as SQLite Database
 

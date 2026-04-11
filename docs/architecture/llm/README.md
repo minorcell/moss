@@ -2,7 +2,7 @@
 
 ## 模块职责
 
-LLM 模块负责与大语言模型 API 进行通信，提供流式和非流式的对话完成功能。该模块支持 OpenAI 兼容的 Chat Completions API 和 Anthropic 的 Responses API，并实现了流式响应处理。
+LLM 模块负责与大语言模型 API 进行通信，提供流式和非流式的对话完成功能。该模块支持 OpenAI 兼容的 Chat Completions API 和通用的 `/responses` 兜底接口（OpenAI-style Responses API），并实现了流式响应处理。
 
 ## 设计理念
 
@@ -42,7 +42,7 @@ LLM 模块负责与大语言模型 API 进行通信，提供流式和非流式�
 **优势**：
 - 编译时并发安全保证
 - 避免手动管理锁
-- 性能优于 GCD
+- 降低显式并发同步管理复杂度
 
 ## 核心组件
 
@@ -276,7 +276,7 @@ data: [DONE]
 
 ### 2. Responses API
 
-Anthropic 的响应 API，用于兼容性降级。
+通用 `/responses` 响应接口，用于兼容性降级。
 
 **端点**: `POST /responses`
 
@@ -326,7 +326,7 @@ sequenceDiagram
 **理由**：
 - Actor 提供编译时并发安全保证
 - 避免手动管理锁的复杂性
-- 性能优于 GCD 和 NSLock
+- 通过 Actor 隔离减少显式锁管理复杂度
 - 符合 Swift 6 并发模型
 
 **影响**：
@@ -434,6 +434,6 @@ enum LLMClientError: LocalizedError {
 ## 安全考虑
 
 1. **API 密钥**: 从环境变量读取，不硬编码
-2. **HTTPS**: 强制使用 HTTPS
+2. **HTTPS**: 建议使用 HTTPS
 3. **超时保护**: 防止长时间阻塞
 4. **输入验证**: 验证请求参数

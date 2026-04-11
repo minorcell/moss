@@ -211,7 +211,7 @@ sequenceDiagram
 **理由**：
 - Actor 提供编译时并发安全保证
 - 避免手动管理锁的复杂性
-- 性能优于 GCD 和 NSLock
+- 通过 Actor 隔离减少显式锁管理复杂度
 - 符合 Swift 6 并发模型
 
 **影响**：

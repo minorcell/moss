@@ -82,19 +82,19 @@ enum AgentSideEffectLevel: String, Codable, Sendable {
 ```mermaid
 sequenceDiagram
     participant Registry as ToolRegistry
-    participant Shell as ShellTool
+    participant ShellTool as ShellTool
     participant Supervisor as SubprocessSupervisor
-    participant Shell as /bin/sh
+    participant ShellProcess as /bin/sh
 
-    Registry->>Shell: execute(arguments)
-    Shell->>Shell: 验证参数
-    Shell->>Shell: 构建命令
-    Shell->>Supervisor: run(SubprocessRequest)
-    Supervisor->>Shell: 启动 /bin/sh -c
-    Shell-->>Supervisor: CommandResult
-    Supervisor-->>Shell: CommandResult
-    Shell->>Shell: 格式化结果
-    Shell-->>Registry: AgentToolExecutionResult
+    Registry->>ShellTool: execute(arguments)
+    ShellTool->>ShellTool: 验证参数
+    ShellTool->>ShellTool: 构建命令
+    ShellTool->>Supervisor: run(SubprocessRequest)
+    Supervisor->>ShellProcess: 启动 /bin/sh -c
+    ShellProcess-->>Supervisor: CommandResult
+    Supervisor-->>ShellTool: CommandResult
+    ShellTool->>ShellTool: 格式化结果
+    ShellTool-->>Registry: AgentToolExecutionResult
 ```
 
 **参数**:

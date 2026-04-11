@@ -129,7 +129,7 @@ sequenceDiagram
     
     Orchestrator->>Model: onEvent(.completed(message))
     Model->>Model: 更新 currentTurn
-    Model->>Model: 保存到 SessionJournal
+    Model->>Model: 保存到 ConversationStore
     Model->>UI: 自动刷新
 ```
 
@@ -298,7 +298,7 @@ sequenceDiagram
     participant Orchestrator as AgentOrchestrator
     participant LLM as LLMClient
     participant Tool as ToolRegistry
-    participant Persistence as SessionJournal
+    participant Persistence as ConversationStore
     participant Voice as VoiceSynthesisService
 
     UI->>Model: sendPrompt()
@@ -352,7 +352,7 @@ sequenceDiagram
 - **Agent 模块**: 使用 AgentOrchestrator、ToolRegistry
 - **LLM 模块**: 使用 LLMClient
 - **Tools 模块**: 使用工具实现
-- **Persistence 模块**: 使用 SessionJournal、SQLiteConfigurationStore
+- **Persistence 模块**: 使用 ConversationStore、SQLiteConfigurationStore
 - **Process 模块**: 使用 SubprocessSupervisor
 - **Voice 模块**: 使用 VoiceSynthesisService
 

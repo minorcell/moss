@@ -103,7 +103,7 @@ enum AgentOrchestratorEvent {
 **理由**：
 - Actor 提供编译时并发安全保证
 - 避免手动管理锁的复杂性
-- 性能优于 GCD 和 NSLock
+- 通过 Actor 隔离减少显式锁管理复杂度
 - 符合 Swift 6 并发模型
 
 **影响**：
@@ -177,7 +177,7 @@ enum AgentOrchestratorEvent {
 **影响**：
 - SQLitePersistence 提供底层操作
 - SQLiteConfigurationStore 存储配置
-- SessionJournal 存储对话历史
+- ConversationStore 存储对话历史
 
 ## 技术栈
 
@@ -207,6 +207,7 @@ enum AgentOrchestratorEvent {
 - **职责**: 数据模型、视图模型
 - **核心组件**: AgentSessionModel, MossSettingsViewModel
 - **依赖**: Agent 模块、LLM 模块、Tools 模块、Persistence 模块
+- **说明**: 本文档按逻辑职责分层；源码目录中 `MossSettingsViewModel` 位于 `Sources/Settings/`
 
 ### Tools 模块
 - **职责**: 工具实现
@@ -225,7 +226,7 @@ enum AgentOrchestratorEvent {
 
 ### Persistence 模块
 - **职责**: 数据持久化
-- **核心组件**: SQLitePersistence, SQLiteConfigurationStore, SessionJournal
+- **核心组件**: SQLitePersistence, SQLiteConfigurationStore, ConversationStore
 - **依赖**: 无
 
 ### UI 模块
@@ -255,7 +256,7 @@ sequenceDiagram
     participant Orchestrator as AgentOrchestrator
     participant LLM as LLMClient
     participant Tool as ToolRegistry
-    participant Persistence as SessionJournal
+    participant Persistence as ConversationStore
 
     User->>UI: 输入目标
     UI->>Model: sendPrompt()

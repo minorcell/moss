@@ -317,9 +317,6 @@ final class MossSettingsViewModel {
     /// 预览语音
     func previewVoice(_ text: String) async
     
-    /// 停止语音预览
-    func stopVoice()
-    
     /// 停止语音
     func stopVoice()
     
