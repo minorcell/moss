@@ -6,10 +6,13 @@ struct ShellTool: AgentTool {
     let definition = AgentToolDefinition(
         name: "run_shell",
         summary: """
-        Execute a shell command on macOS. Use for: system info (pmset, df, diskutil, system_profiler, scutil), \
-        clipboard (pbpaste / pbcopy), file search (mdfind), app launch (open -a / open URL), \
-        text-to-speech (say), web requests (curl), screenshots (screencapture), \
-        and anything AppleScript cannot reach. Output (stdout + stderr) is returned as text.
+        Execute a shell command on macOS. Use for OS-level operations only: \
+        system info (pmset, df, diskutil, system_profiler, scutil), \
+        clipboard (pbpaste / pbcopy), network status (scutil, curl), \
+        text-to-speech (say), screenshots (screencapture), \
+        and launching an app so it opens (open -a "AppName"). \
+        Do NOT use to interact with, search within, or control a running app — use observe_ui + act_ui for that. \
+        Output (stdout + stderr) is returned as text.
         """,
         sideEffectLevel: .readOnly,
         inputSchema: .object([
