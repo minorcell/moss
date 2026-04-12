@@ -129,7 +129,11 @@ final class AgentOrchestratorIntegrationTests: XCTestCase {
             client: client,
             systemPrompt: "You are Moss.",
             toolRegistry: registry,
-            configuration: .default
+            configuration: AgentRuntimeConfiguration(
+                maxSteps: 6,
+                stepTimeoutSeconds: 40,
+                approvalPolicy: .requireForAnySideEffect
+            )
         )
 
         let probe = EventProbe()
