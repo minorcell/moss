@@ -13,6 +13,8 @@ enum DefaultToolRegistryFactory {
             ShellTool(runner: runner),
             ListShortcutsTool(runner: runner),
             RunShortcutTool(runner: runner),
+            ObserveUITool(),
+            ActUITool(),
         ])
     }
 }

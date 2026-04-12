@@ -5,6 +5,8 @@ struct AgentApprovalGuard: Sendable {
 
     func requiresApproval(for level: AgentSideEffectLevel) -> Bool {
         switch policy {
+        case .allow:
+            return false
         case .requireForAnySideEffect:
             return level != .readOnly
         }

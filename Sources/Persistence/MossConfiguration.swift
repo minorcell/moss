@@ -56,7 +56,7 @@ struct MossConfiguration: Sendable {
             keyboardTriggerTiming: .defaultOption,
             agentMaxSteps: AgentRuntimeConfiguration.default.maxSteps,
             agentStepTimeoutSeconds: AgentRuntimeConfiguration.default.stepTimeoutSeconds,
-            agentApprovalPolicy: .requireForAnySideEffect,
+            agentApprovalPolicy: .allow,
             voiceSpeakEnabled: false,
             voiceSpeakRate: 0.5,
             sessionMemoryMinutes: 7

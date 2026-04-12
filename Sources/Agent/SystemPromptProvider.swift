@@ -29,13 +29,18 @@ enum SystemPromptProvider {
         let currentDirectoryURL = URL(fileURLWithPath: currentDirectoryPath, isDirectory: true)
         let promptsDirectoryURL = currentDirectoryURL.appending(path: "prompts", directoryHint: .isDirectory)
 
-        return PromptSet(
-            system: try loadPromptFile(
-                name: "system.md",
-                from: promptsDirectoryURL,
-                fileManager: fileManager
-            )
+        let system = try loadPromptFile(
+            name: "system.md",
+            from: promptsDirectoryURL,
+            fileManager: fileManager
         )
+        let computerUse = try? loadPromptFile(
+            name: "computer-use.md",
+            from: promptsDirectoryURL,
+            fileManager: fileManager
+        )
+        let combined = [system, computerUse].compactMap { $0 }.joined(separator: "\n\n---\n\n")
+        return PromptSet(system: combined)
     }
 
     private static func loadPromptFile(

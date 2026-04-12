@@ -102,7 +102,7 @@ final class MossSettingsViewModel {
     var keyboardTriggerTiming: KeyboardTriggerTiming = .defaultOption
     var agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
     var agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
-    var agentApprovalPolicy: AgentApprovalPolicy = .requireForAnySideEffect
+    var agentApprovalPolicy: AgentApprovalPolicy = .allow
     var voiceSpeakEnabled: Bool = false
     var voiceSpeakRate: Double = 0.5
     var sessionMemoryMinutes = MossConfiguration.default.sessionMemoryMinutes
@@ -403,7 +403,7 @@ final class MossSettingsViewModel {
             keyboardTriggerTiming = .defaultOption
             agentMaxSteps = AgentRuntimeConfiguration.default.maxSteps
             agentStepTimeoutSeconds = AgentRuntimeConfiguration.default.stepTimeoutSeconds
-            agentApprovalPolicy = .requireForAnySideEffect
+            agentApprovalPolicy = .allow
             voiceSpeakEnabled = false
             voiceSpeakRate = 0.5
             sessionMemoryMinutes = MossConfiguration.default.sessionMemoryMinutes
