@@ -182,6 +182,43 @@ enum AXBridge {
         AXUIElementSetAttributeValue(element, "AXFocused" as CFString, kCFBooleanTrue) == .success
     }
 
+    // MARK: Element Geometry
+
+    static func elementCenter(of element: AXUIElement) -> CGPoint? {
+        var posRef: CFTypeRef?
+        var sizeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, "AXPosition" as CFString, &posRef) == .success,
+              AXUIElementCopyAttributeValue(element, "AXSize" as CFString, &sizeRef) == .success,
+              let posVal = posRef, let sizeVal = sizeRef,
+              CFGetTypeID(posVal) == AXValueGetTypeID(),
+              CFGetTypeID(sizeVal) == AXValueGetTypeID() else { return nil }
+        var pos = CGPoint.zero
+        var size = CGSize.zero
+        AXValueGetValue(posVal as! AXValue, .cgPoint, &pos)
+        AXValueGetValue(sizeVal as! AXValue, .cgSize, &size)
+        return CGPoint(x: pos.x + size.width / 2, y: pos.y + size.height / 2)
+    }
+
+    // MARK: Mouse Events
+
+    static func mouseMove(to point: CGPoint) {
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                  mouseCursorPosition: point, mouseButton: .left) else { return }
+        event.post(tap: .cghidEventTap)
+    }
+
+    @discardableResult
+    static func mouseClick(at point: CGPoint) -> Bool {
+        guard let source = CGEventSource(stateID: .hidSystemState),
+              let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
+                                 mouseCursorPosition: point, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
+                               mouseCursorPosition: point, mouseButton: .left) else { return false }
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
+    }
+
     // MARK: Keyboard Input
 
     static func typeText(_ text: String) {

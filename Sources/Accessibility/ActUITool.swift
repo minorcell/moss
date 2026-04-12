@@ -6,10 +6,12 @@ struct ActUITool: AgentTool {
         summary: """
         Perform a UI action on an element from the last observe_ui snapshot. \
         Actions: \
-        press — click a button, link, or row; \
+        press — click a button, link, or row via AX action; \
         focus — activate a text field or control; \
         type — focus a field, clear it, then type text; \
-        key — post a keyboard shortcut (e.g. "return", "escape", "cmd+a", "cmd+f", "down", "space").
+        key — post a keyboard shortcut (e.g. "return", "escape", "cmd+a", "cmd+f", "down", "space"); \
+        hover — move the mouse over an element to reveal hover-only controls (e.g. play buttons on list rows), then re-observe; \
+        click — send a real mouse click at the element's screen position, bypassing AX when press fails.
         """,
         sideEffectLevel: .localWrite,
         inputSchema: .object([
@@ -21,7 +23,7 @@ struct ActUITool: AgentTool {
                 ]),
                 "action": .object([
                     "type": .string("string"),
-                    "enum": .array([.string("press"), .string("focus"), .string("type"), .string("key")]),
+                    "enum": .array([.string("press"), .string("focus"), .string("type"), .string("key"), .string("hover"), .string("click")]),
                     "description": .string("Action to perform on the element."),
                 ]),
                 "value": .object([
@@ -100,6 +102,26 @@ struct ActUITool: AgentTool {
             let msg = ok ? "Focused element \(elementID)." : "focus failed on element \(elementID)."
             return AgentToolExecutionResult(summary: msg, rawOutput: msg)
 
+        case "hover":
+            guard let center = AXBridge.elementCenter(of: element) else {
+                let msg = "Could not read position of element \(elementID)."
+                return AgentToolExecutionResult(summary: msg, rawOutput: msg)
+            }
+            AXBridge.mouseMove(to: center)
+            let hoverMsg = "Hovered over element \(elementID) — re-observe to see revealed controls."
+            return AgentToolExecutionResult(summary: hoverMsg, rawOutput: hoverMsg)
+
+        case "click":
+            guard let center = AXBridge.elementCenter(of: element) else {
+                let msg = "Could not read position of element \(elementID)."
+                return AgentToolExecutionResult(summary: msg, rawOutput: msg)
+            }
+            let clicked = AXBridge.mouseClick(at: center)
+            let clickMsg = clicked
+                ? "Clicked element \(elementID) at (\(Int(center.x)), \(Int(center.y)))."
+                : "Mouse click failed on element \(elementID)."
+            return AgentToolExecutionResult(summary: clickMsg, rawOutput: clickMsg)
+
         case "type":
             guard let value = arguments["value"]?.trimmedNonEmpty else {
                 throw AgentToolError.invalidArguments("value is required for action=type")
@@ -113,7 +135,7 @@ struct ActUITool: AgentTool {
             return AgentToolExecutionResult(summary: msg, rawOutput: msg)
 
         default:
-            throw AgentToolError.invalidArguments("Unknown action '\(action)'. Use press, focus, type, or key.")
+            throw AgentToolError.invalidArguments("Unknown action '\(action)'. Use press, focus, type, key, hover, or click.")
         }
     }
 

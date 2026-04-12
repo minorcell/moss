@@ -98,6 +98,7 @@ Tips:
 - `type` clears the field before typing — prefer it over `focus` + keyboard sequences.
 - Rows and list items have role `AXRow` or `AXCell` — use `press` to select or open them.
 - To open a menu: `press` the menu bar item, then re-observe and press the submenu item.
+- **Hover-only controls** (e.g. play buttons that appear on mouse-over): use `hover` on the row first, re-observe, then `press` or `click` the revealed control. If `press` fails on a visible element, use `click` to send a real mouse click instead.
 
 Element roles: `AXButton`, `AXStaticText`, `AXTextField`, `AXTextArea`, `AXSearchField`, `AXCheckBox`, `AXRadioButton`, `AXComboBox`, `AXPopUpButton`, `AXMenuItem`, `AXRow`, `AXLink`, `AXSlider`.
 
