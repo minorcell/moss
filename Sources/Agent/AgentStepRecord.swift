@@ -7,6 +7,7 @@ struct AgentStepRecord: Identifiable, Codable, Sendable {
     let status: AgentStepStatus
     let title: String
     let detail: String
+    let reason: String?
     let createdAt: Date
 
     init(
@@ -16,6 +17,7 @@ struct AgentStepRecord: Identifiable, Codable, Sendable {
         status: AgentStepStatus,
         title: String,
         detail: String,
+        reason: String? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -24,6 +26,7 @@ struct AgentStepRecord: Identifiable, Codable, Sendable {
         self.status = status
         self.title = title
         self.detail = detail
+        self.reason = reason
         self.createdAt = createdAt
     }
 }

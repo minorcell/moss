@@ -7,20 +7,28 @@ struct CompactTrailingView: View {
 
     var body: some View {
         let sideWidth = CompactNotchLayout.clampedSideWidth(model.compactSideWidth)
-        let displayValue = model.compactStatusValueText
+        let isAgentActive = model.runState != .idle
 
         Button(action: onExpand) {
             HStack(spacing: 5) {
-                if model.compactShowStatusIcon {
+                if isAgentActive {
+                    Image(systemName: model.compactRuntimeSymbolName)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.74))
+                        .contentTransition(.symbolEffect(.replace))
+                } else if model.compactShowStatusIcon {
                     statusIcon
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.74))
                 }
-                Text(displayValue)
+
+                Text(isAgentActive ? model.compactRuntimeValueText : model.compactStatusValueText)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
+                    .contentTransition(.opacity)
             }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isAgentActive)
             .frame(
                 width: sideWidth,
                 height: CompactNotchLayout.sideHeight,
@@ -31,7 +39,7 @@ struct CompactTrailingView: View {
         .buttonStyle(.plain)
         .frame(width: sideWidth, height: CompactNotchLayout.sideHeight, alignment: .trailing)
         .environment(\.colorScheme, .dark)
-        .accessibilityLabel(model.compactStatusAccessibilityLabel)
+        .accessibilityLabel(isAgentActive ? model.compactRuntimeAccessibilityLabel : model.compactStatusAccessibilityLabel)
     }
 
     @ViewBuilder

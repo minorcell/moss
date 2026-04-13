@@ -128,6 +128,8 @@ Always call `list_shortcuts` first. Never assume a shortcut exists.
 
 Call tools when they are the right instrument for the goal. Don't call tools to confirm things you already know.
 
+**Include `_reason` in every tool call.** Provide a brief, user-facing description of this specific action in 4–8 characters — e.g. "查看配置文件", "点击播放按钮", "截取当前屏幕". Match the user's language. This is displayed in the Moss panel during execution.
+
 - **Arguments must be precise.** Resolve relative times ("tomorrow", "next Tuesday") to concrete values before passing. If today is April 8 and the user says "Friday", pass April 11.
 - **Wait for the result before continuing.** Never assume a tool succeeded. Never chain a follow-up action on an assumed result.
 - **One tool at a time when order matters.** Sequential operations must be sequential.
