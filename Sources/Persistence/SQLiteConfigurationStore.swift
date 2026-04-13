@@ -77,7 +77,7 @@ struct SQLiteConfigurationStore {
             keyboardTriggerTiming: KeyboardTriggerTiming(rawValue: keyboardTriggerTimingRaw) ?? .defaultOption,
             agentMaxSteps: max(1, agentMaxSteps),
             agentStepTimeoutSeconds: max(10, agentStepTimeoutSeconds),
-            agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .requireForAnySideEffect,
+            agentApprovalPolicy: AgentApprovalPolicy(rawValue: agentApprovalPolicyRaw) ?? .allow,
             voiceSpeakEnabled: voiceSpeakEnabled,
             voiceSpeakRate: max(0.1, min(1.0, voiceSpeakRate)),
             sessionMemoryMinutes: max(1, min(60, sessionMemoryMinutes))

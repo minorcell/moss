@@ -38,7 +38,9 @@ actor AgentOrchestrator {
             conversationContext: conversationContext
         )
 
-        for iteration in 1...configuration.clampedMaxSteps {
+        var iteration = 0
+        while true {
+            iteration += 1
             guard !Task.isCancelled else {
                 _ = stateMachine.transition(to: .cancelled)
                 await onEvent(.stateChanged(.cancelled, detail: "Task cancelled"))
@@ -278,11 +280,6 @@ actor AgentOrchestrator {
             }
         }
 
-        let message = "Reached the maximum number of steps without convergence."
-        await onEvent(.stateChanged(.failed, detail: "Step budget exhausted"))
-        await onEvent(.failed(message: message))
-
-        return AgentRunOutcome(state: .failed, finalMessage: nil, errorMessage: message)
     }
 
     private func runWithTimeout<T: Sendable>(

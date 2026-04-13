@@ -9,10 +9,11 @@ enum DefaultToolRegistryFactory {
             scope: .tooling
         )
         return ToolRegistry(tools: [
-            AppleScriptTool(runner: runner),
             ShellTool(runner: runner),
             ListShortcutsTool(runner: runner),
             RunShortcutTool(runner: runner),
+            ObserveUITool(),
+            ActUITool(),
         ])
     }
 }

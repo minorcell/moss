@@ -8,7 +8,7 @@ struct AgentRuntimeConfiguration: Sendable {
     static let `default` = AgentRuntimeConfiguration(
         maxSteps: 6,
         stepTimeoutSeconds: 40,
-        approvalPolicy: .requireForAnySideEffect
+        approvalPolicy: .allow
     )
 
     var clampedMaxSteps: Int {
