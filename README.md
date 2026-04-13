@@ -1,106 +1,60 @@
 # Moss for macOS
 
-Moss is an intelligent AI assistant that resides permanently in the macOS Dynamic Island (灵动岛), providing instant AI capabilities with a native, integrated experience.
+Moss 是一个常驻在 macOS 状态栏与刘海区域的个人系统代理。  
+你只需要描述目标（例如“整理今天会议”“打开某个设置”“帮我跑一个快捷指令”），Moss 会自动规划并执行，必要时请求你的确认。
 
-## Highlights
+## 它能做什么
 
-- **Permanent Dynamic Island residence** - Moss lives in the Dynamic Island (灵动岛), always available
-- Intelligent AI assistance with system prompt customization
-- Seamless compact and expanded interaction states
-- Left-click status bar icon for instant access
-- Right-click status bar icon for `Settings…`
-- Multiple provider profiles with one selectable `current_provider`
-- Real-time system status display (Clock, Battery, CPU, Memory)
-- Appearance controls for compact notch (side width slider, show/hide left logo, show/hide status icon)
-- Configurable provider settings stored in SQLite (`~/.moss/storage.sqlite3`)
-- Session logs stored in SQLite (`~/.moss/storage.sqlite3`)
-- File-based prompt stack loaded from `prompts/`
+- **目标驱动执行**：输入任务目标，Moss 会自动完成规划与执行流程。
+- **应用内操作**：可读取当前应用界面并执行点击、输入、快捷键等操作。
+- **系统级操作**：可执行常见系统命令（如剪贴板、网络、系统状态、打开应用等）。
+- **快捷指令联动**：可发现并运行你已安装的 Apple Shortcuts。
+- **安全确认机制**：可开启“有副作用操作需审批”，关键动作先确认再执行。
+- **语音播报**：可开启回复语音朗读并调节语速。
+- **会话记忆窗口**：支持“收起后短时间内继续上下文”，也可随时清空历史会话。
+- **多模型/多提供商**：支持配置多个 OpenAI 兼容提供商并一键切换当前提供商。
+- **高频入口体验**：状态栏点击即用，支持按住 Fn/Option/Control 唤起。
 
-## Requirements
+## 适用场景
+
+- 快速处理日常系统操作（打开、查询、执行）
+- 用自然语言驱动重复性流程
+- 结合个人快捷指令，把常用自动化统一到一个入口
+
+## 运行要求
 
 - macOS 14+
 - Swift 6.2+
 
-## Quick Start
+## 快速开始
 
-1. Export your API key environment variable (default provider uses `DEEPSEEK_API_KEY`):
+1. 设置 API Key（默认提供商读取 `DEEPSEEK_API_KEY`）：
 
 ```bash
 export DEEPSEEK_API_KEY="your-key"
 ```
 
-2. Build:
+2. 构建并启动：
 
 ```bash
 swift build
-```
-
-3. Run:
-
-```bash
 swift run moss
 ```
 
-## Dynamic Island Integration
+3. 首次使用建议：
+   - 在状态栏图标右键打开 `Settings…`
+   - 配置 Provider（名称 / Base URL / API Key 环境变量名 / Model ID）
+   - 如需控制其他应用，请在系统设置中授予 **辅助功能（Accessibility）** 权限
 
-Moss is designed to be a permanent resident in your macOS Dynamic Island (灵动岛):
+## 日常使用
 
-- **Compact State**: Shows Moss logo and basic status indicators
-- **Expanded State**: Full AI conversation interface
-- **Smart Interaction**: Automatically expands when you need assistance
-- **System Awareness**: Displays real-time system information
-- **Always Available**: No need to launch apps - Moss is always there
+- **左键状态栏图标**：展开并聚焦输入框
+- **右键状态栏图标**：打开 `Settings…` / `Quit Moss`
+- 在输入框中直接描述任务，点击 **Run** 执行
+- 任务执行中可 **Cancel**，失败后可重试
 
-## Status Bar and Settings
+## 数据与隐私
 
-In addition to the Dynamic Island, Moss provides traditional status bar access:
-
-- A Moss icon is always visible in the macOS status bar.
-- Left click: open/focus the Dynamic Island UI.
-- Right click: open context menu with:
-  - `Settings…`
-  - `Quit Moss`
-
-The settings window includes:
-
-- Provider management (multiple providers, current provider selection, name/base URL/env API key/model id)
-- Appearance section (compact width slider, compact right status selector, minimal icon toggles)
-- Session management (refresh, reveal SQLite database in Finder, delete single day, delete all)
-
-## SQLite Storage
-
-Moss persists both configuration and session records in one SQLite database:
-
-`~/.moss/storage.sqlite3`
-
-Main tables:
-
-- `configuration` - single active app configuration row
-- `providers` - provider profiles
-- `session_events` - conversation and LLM request/response logs
-
-Inspect with:
-
-```bash
-sqlite3 ~/.moss/storage.sqlite3 ".tables"
-```
-
-## Prompt Configuration
-
-Moss loads prompts from the `prompts/` directory:
-
-- `prompts/system.md` — base assistant persona and style
-- `prompts/react_loop_block.md` — tool-calling loop rules
-
-All files are required. If any file is missing/empty/unreadable, prompt initialization fails with an explicit error.
-
-## About Moss
-
-Moss is not just another AI assistant - it's a **permanent, intelligent companion** that lives in your Dynamic Island. Unlike traditional chat apps that you need to launch, Moss is always there when you need it, providing:
-
-- **Instant Access**: No app launching required - Moss is already running in your Dynamic Island
-- **Contextual Awareness**: Real-time system information and intelligent responses
-- **Seamless Integration**: Native macOS experience that feels like part of the OS
-- **Thoughtful Design**: Built specifically for quick, high-signal interactions
-
-Moss represents the future of AI assistants - not as separate applications, but as integrated, always-available companions that enhance your workflow without interrupting it.
+- 本地配置与会话记录保存在：`~/.moss/storage.sqlite3`
+- API Key 通过环境变量读取，不写入代码仓库
+- 可在 `Settings → Sessions` 中刷新、查看并删除历史会话
