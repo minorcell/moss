@@ -1,106 +1,60 @@
 # Moss for macOS
 
-Moss is an intelligent AI assistant that resides permanently in the macOS Dynamic Island (灵动岛), providing instant AI capabilities with a native, integrated experience.
+Moss is a personal system agent that lives in the macOS menu bar and notch area.  
+You describe a goal (for example, “organize today’s meetings”, “open a setting”, or “run a shortcut”), and Moss plans and executes it, asking for approval when needed.
 
-## Highlights
+## What it can do
 
-- **Permanent Dynamic Island residence** - Moss lives in the Dynamic Island (灵动岛), always available
-- Intelligent AI assistance with system prompt customization
-- Seamless compact and expanded interaction states
-- Left-click status bar icon for instant access
-- Right-click status bar icon for `Settings…`
-- Multiple provider profiles with one selectable `current_provider`
-- Real-time system status display (Clock, Battery, CPU, Memory)
-- Appearance controls for compact notch (side width slider, show/hide left logo, show/hide status icon)
-- Configurable provider settings stored in SQLite (`~/.moss/storage.sqlite3`)
-- Session logs stored in SQLite (`~/.moss/storage.sqlite3`)
-- File-based prompt stack loaded from `prompts/`
+- **Goal-driven execution**: Enter a task goal and Moss handles planning and execution.
+- **In-app actions**: Read app UI and perform clicks, typing, and keyboard shortcuts.
+- **System-level actions**: Run common system commands (clipboard, network, system status, app launching, etc.).
+- **Shortcuts integration**: Discover and run Apple Shortcuts installed on your Mac.
+- **Approval flow**: Optionally require approval before side-effect actions.
+- **Voice output**: Read replies aloud with adjustable speaking rate.
+- **Session memory window**: Continue context for a period after collapse, or clear history anytime.
+- **Multi-provider setup**: Configure multiple OpenAI-compatible providers and switch the current one.
+- **Fast access**: Always available from the menu bar, with Fn/Option/Control hold trigger support.
+
+## Typical use cases
+
+- Quickly handle daily system tasks (open, check, run)
+- Drive repetitive workflows with natural language
+- Use one entry point for your personal automations via Shortcuts
 
 ## Requirements
 
 - macOS 14+
 - Swift 6.2+
 
-## Quick Start
+## Quick start
 
-1. Export your API key environment variable (default provider uses `DEEPSEEK_API_KEY`):
+1. Set your API key (the default provider reads `DEEPSEEK_API_KEY`):
 
 ```bash
 export DEEPSEEK_API_KEY="your-key"
 ```
 
-2. Build:
+2. Build and run:
 
 ```bash
 swift build
-```
-
-3. Run:
-
-```bash
 swift run moss
 ```
 
-## Dynamic Island Integration
+3. Recommended first-run setup:
+   - Right-click the menu bar icon and open `Settings…`
+   - Configure your provider (name / base URL / API key env var / model ID)
+   - If you want Moss to control other apps, grant **Accessibility** permission in System Settings
 
-Moss is designed to be a permanent resident in your macOS Dynamic Island (灵动岛):
+## Daily usage
 
-- **Compact State**: Shows Moss logo and basic status indicators
-- **Expanded State**: Full AI conversation interface
-- **Smart Interaction**: Automatically expands when you need assistance
-- **System Awareness**: Displays real-time system information
-- **Always Available**: No need to launch apps - Moss is always there
+- **Left-click the menu bar icon**: expand and focus input
+- **Right-click the menu bar icon**: open `Settings…` / `Quit Moss`
+- Describe a task in the input field and click **Run**
+- Use **Cancel** during execution; retry after failure
 
-## Status Bar and Settings
+## Data and privacy
 
-In addition to the Dynamic Island, Moss provides traditional status bar access:
-
-- A Moss icon is always visible in the macOS status bar.
-- Left click: open/focus the Dynamic Island UI.
-- Right click: open context menu with:
-  - `Settings…`
-  - `Quit Moss`
-
-The settings window includes:
-
-- Provider management (multiple providers, current provider selection, name/base URL/env API key/model id)
-- Appearance section (compact width slider, compact right status selector, minimal icon toggles)
-- Session management (refresh, reveal SQLite database in Finder, delete single day, delete all)
-
-## SQLite Storage
-
-Moss persists both configuration and session records in one SQLite database:
-
-`~/.moss/storage.sqlite3`
-
-Main tables:
-
-- `configuration` - single active app configuration row
-- `providers` - provider profiles
-- `session_events` - conversation and LLM request/response logs
-
-Inspect with:
-
-```bash
-sqlite3 ~/.moss/storage.sqlite3 ".tables"
-```
-
-## Prompt Configuration
-
-Moss loads prompts from the `prompts/` directory:
-
-- `prompts/system.md` — base assistant persona and style
-- `prompts/react_loop_block.md` — tool-calling loop rules
-
-All files are required. If any file is missing/empty/unreadable, prompt initialization fails with an explicit error.
-
-## About Moss
-
-Moss is not just another AI assistant - it's a **permanent, intelligent companion** that lives in your Dynamic Island. Unlike traditional chat apps that you need to launch, Moss is always there when you need it, providing:
-
-- **Instant Access**: No app launching required - Moss is already running in your Dynamic Island
-- **Contextual Awareness**: Real-time system information and intelligent responses
-- **Seamless Integration**: Native macOS experience that feels like part of the OS
-- **Thoughtful Design**: Built specifically for quick, high-signal interactions
-
-Moss represents the future of AI assistants - not as separate applications, but as integrated, always-available companions that enhance your workflow without interrupting it.
+- Local configuration and session records are stored at: `~/.moss/storage.sqlite3`
+- API keys are read from environment variables and are not stored in the repository
+- You can refresh, review, and delete session history in `Settings → Sessions`
