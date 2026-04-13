@@ -78,7 +78,7 @@ private struct MossTurnMessageView: View {
     @ViewBuilder
     private var settledContent: some View {
         if completedToolCount > 0 {
-            Text("已执行 \(completedToolCount) 个工具")
+            Text("Executed \(completedToolCount) tools")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.38))
                 .transition(.opacity)
