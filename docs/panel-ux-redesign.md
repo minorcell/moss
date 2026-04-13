@@ -89,6 +89,7 @@ var completedToolCount: Int        // 已完成的工具调用数量
 
 - 用户没有在面板内进行输入或滚动操作（不在交互中）。
 - 没有 `pendingApproval`（等待批准时必须保持展开）。
+- `runState` 不是 `.planning`（planning 阶段短暂过渡，不应立即折叠）。
 
 **当前阻止自动折叠的条件**（`NotchInteractionMonitor.shouldPreventAutoCollapse`）：
 
@@ -247,16 +248,16 @@ Planning 通常很短（< 2s），用户刚提交，需要即时视觉确认"已
 
 这比"固定 2 秒延迟"更自然，折叠时机取决于用户是否在关注，而不是任务执行了多久。
 
-**决策 3：`shouldPreventAutoCollapse` 只保留 `pendingApproval`**
+**决策 3：`shouldPreventAutoCollapse` 保留 `pendingApproval` 和 `planning` 两个条件**
 
 ```swift
 // 从：
 (sessionModel.isLoading ?? false) || sessionModel.pendingApproval != nil
 // 改为：
-sessionModel.pendingApproval != nil
+sessionModel.pendingApproval != nil || sessionModel.runState == .planning
 ```
 
-这是解锁执行时自动折叠的关键改动。`pendingApproval` 期间仍必须阻止折叠（用户必须看到审批卡片）。
+这是解锁执行时自动折叠的关键改动。`pendingApproval` 期间仍必须阻止折叠（用户必须看到审批卡片）。`runState == .planning` 期间也需阻止折叠——planning 是从用户提交输入到进入 executing 的短暂过渡阶段，此时若立即折叠会让用户感觉操作无响应；进入 executing 后才允许按鼠标位置判断是否自动折叠。
 
 **决策 4：completed 不自动展开**
 
@@ -318,7 +319,9 @@ private func handlePendingApprovalChange(_ approval: AgentPendingApproval?) {
 ```swift
 // shouldPreventAutoCollapse 闭包的调用方改为：
 shouldPreventAutoCollapse: { [weak self] in
-    self?.sessionModel.pendingApproval != nil  // 移除 isLoading 条件
+    guard let self else { return false }
+    return self.sessionModel.pendingApproval != nil
+        || self.sessionModel.runState == .planning
 }
 ```
 
@@ -348,7 +351,7 @@ shouldPreventAutoCollapse: { [weak self] in
 | 文件                            | 改动                                                                                |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
 | `NotchController.swift`         | 新增执行中 2 秒自动折叠逻辑；新增 `pendingApproval`/`failed` 自动展开逻辑           |
-| `NotchInteractionMonitor.swift` | 修改 `shouldPreventAutoCollapse`，移除 `isLoading` 条件（改为仅 `pendingApproval`） |
+| `NotchInteractionMonitor.swift` | 修改 `shouldPreventAutoCollapse`，移除 `isLoading` 条件（改为 `pendingApproval != nil \|\| runState == .planning`） |
 
 ### 新增文件
 
