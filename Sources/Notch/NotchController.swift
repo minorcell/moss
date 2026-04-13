@@ -4,10 +4,17 @@ import Foundation
 
 @MainActor
 final class NotchController {
+    private enum CompactOrigin {
+        case userInitiated
+        case systemWorking
+    }
+
     private let sessionModel: AgentSessionModel
     private var interactionMonitor: NotchInteractionMonitor?
     private var functionKeyDetector: FunctionKeyLongPressDetector?
     private var presentationState: NotchPresentationState = .hidden
+    private var compactOrigin: CompactOrigin = .userInitiated
+    private var modelObservationTask: Task<Void, Never>?
 
     private lazy var notch: DynamicNotch<ExpandedNotchView, CompactLeadingView, CompactTrailingView> = {
         let dynamicNotch = DynamicNotch(
@@ -46,6 +53,7 @@ final class NotchController {
 
     func start() {
         installEventMonitors()
+        startObservingModel()
 
         Task {
             await showCompact()
@@ -53,6 +61,9 @@ final class NotchController {
     }
 
     func stop() {
+        modelObservationTask?.cancel()
+        modelObservationTask = nil
+
         interactionMonitor?.stop()
         interactionMonitor = nil
 
@@ -82,13 +93,15 @@ final class NotchController {
                 self?.presentationState == .expanded
             },
             shouldPreventAutoCollapse: { [weak self] in
-                (self?.sessionModel.isLoading ?? false) || self?.sessionModel.pendingApproval != nil
+                guard let self else { return false }
+                return self.sessionModel.pendingApproval != nil
+                    || self.sessionModel.runState == .planning
             },
             onCollapseRequest: { [weak self] in
                 self?.handleCollapse()
             },
             onEscape: { [weak self] in
-                self?.handleCollapse()
+                self?.handleEscape()
             }
         )
         interactionMonitor?.start()
@@ -121,15 +134,68 @@ final class NotchController {
     }
 
     private func handleCollapse() {
+        let origin: CompactOrigin = sessionModel.runState == .executing ? .systemWorking : .userInitiated
         Task {
-            await showCompact()
+            await showCompact(origin: origin)
+        }
+    }
+
+    private func handleEscape() {
+        Task {
+            await showCompact(origin: .userInitiated)
         }
     }
 
     private func handleSend() {
         Task {
             await sessionModel.sendPrompt()
+        }
+    }
+
+    private func startObservingModel() {
+        modelObservationTask?.cancel()
+        modelObservationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.observeRunState(previous: self.sessionModel.runState)
+            self.observePendingApproval(hadApproval: self.sessionModel.pendingApproval != nil)
+        }
+    }
+
+    private func observeRunState(previous: AgentRunState) {
+        withObservationTracking {
+            _ = sessionModel.runState
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let new = self.sessionModel.runState
+                self.handleRunStateChange(previous: previous, new: new)
+                self.observeRunState(previous: new)
+            }
+        }
+    }
+
+    private func observePendingApproval(hadApproval: Bool) {
+        withObservationTracking {
+            _ = sessionModel.pendingApproval
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let hasApproval = self.sessionModel.pendingApproval != nil
+                if !hadApproval, hasApproval, self.presentationState == .compact {
+                    self.handleExpandAndFocus()
+                }
+                self.observePendingApproval(hadApproval: hasApproval)
+            }
+        }
+    }
+
+    private func handleRunStateChange(previous: AgentRunState, new: AgentRunState) {
+        if previous != .executing, new == .executing {
             interactionMonitor?.evaluateAutoCollapse()
+        }
+
+        if new == .failed, presentationState == .compact, compactOrigin == .systemWorking {
+            handleExpandAndFocus()
         }
     }
 
@@ -146,7 +212,7 @@ final class NotchController {
         sessionModel.requestInputFocus()
     }
 
-    private func showCompact() async {
+    private func showCompact(origin: CompactOrigin = .userInitiated) async {
         guard presentationState != .compact else { return }
         if presentationState == .expanded {
             sessionModel.onCollapse()
@@ -154,6 +220,7 @@ final class NotchController {
 
         await notch.compact()
         presentationState = .compact
+        compactOrigin = origin
         applyDarkAppearanceToNotchWindow()
     }
 

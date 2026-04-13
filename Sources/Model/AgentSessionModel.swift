@@ -171,12 +171,8 @@ final class AgentSessionModel {
     }
 
     var turnMessages: [AgentTurnMessage] {
-        var messages = archivedTurns.compactMap { Self.makeTurnMessage(from: $0, pendingApproval: nil, isLoading: false, streamingPreview: nil, runState: $0.runState, errorMessage: nil) }
-        if let current = currentTurnMessage {
-            messages.removeAll { $0.id == current.id }
-            messages.append(current)
-        }
-        return Array(messages.suffix(3))
+        guard let current = currentTurnMessage else { return [] }
+        return [current]
     }
 
     var currentTurnTaskID: UUID? {
@@ -405,13 +401,45 @@ final class AgentSessionModel {
 
     private static func pendingToolLineStatic(from step: AgentStepRecord) -> AgentTurnLine {
         let toolName = Self.toolName(from: step.title, fallback: nil)
-        let detail = Self.combinedToolDetail(toolName: toolName, callDetail: step.detail.trimmedNonEmpty, resultDetail: nil)
-        return AgentTurnLine(id: "step-\(step.index)-tool-pending", kind: .tool(name: toolName, status: .running), text: detail)
+        let displayText = step.reason ?? toolName
+        return AgentTurnLine(id: "step-\(step.index)-tool-pending", kind: .tool(name: toolName, status: .running), text: displayText)
     }
 
     private static func appendLineTo(_ lines: inout [AgentTurnLine], _ candidate: AgentTurnLine) {
         guard candidate.text.trimmedNonEmpty != nil else { return }
         lines.append(candidate)
+    }
+
+    var activeToolLine: AgentTurnLine? {
+        let orderedSteps = (currentTurn?.steps ?? []).sorted { $0.index < $1.index }
+        guard let lastToolCall = orderedSteps.last(where: { $0.kind == .toolCall }) else { return nil }
+        return pendingToolLine(from: lastToolCall)
+    }
+
+    var completedToolCount: Int {
+        (currentTurn?.steps ?? []).filter { $0.kind == .toolResult }.count
+    }
+
+    var compactRuntimeSymbolName: String {
+        switch runState {
+        case .idle:
+            return compactStatusSymbolName
+        case .planning:
+            return "brain"
+        case .executing:
+            if let active = activeToolLine, case .tool(let name, _) = active.kind {
+                return ToolIconMapper.symbolName(for: name)
+            }
+            return "waveform"
+        case .waitingApproval:
+            return "hand.raised.fill"
+        case .completed:
+            return "checkmark.seal.fill"
+        case .failed:
+            return "xmark.octagon.fill"
+        case .cancelled:
+            return "stop.fill"
+        }
     }
 
     var compactRuntimeValueText: String {
@@ -924,16 +952,8 @@ final class AgentSessionModel {
 
     private func pendingToolLine(from step: AgentStepRecord) -> AgentTurnLine {
         let toolName = Self.toolName(from: step.title, fallback: nil)
-        let detail = Self.combinedToolDetail(
-            toolName: toolName,
-            callDetail: step.detail.trimmedNonEmpty,
-            resultDetail: nil
-        )
-        return AgentTurnLine(
-            id: "step-\(step.index)-tool-pending",
-            kind: .tool(name: toolName, status: .running),
-            text: detail
-        )
+        let displayText = step.reason ?? toolName
+        return AgentTurnLine(id: "step-\(step.index)-tool-pending", kind: .tool(name: toolName, status: .running), text: displayText)
     }
 
     private func appendLine(_ candidate: AgentTurnLine, into lines: inout [AgentTurnLine]) {

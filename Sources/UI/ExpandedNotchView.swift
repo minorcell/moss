@@ -31,7 +31,7 @@ struct ExpandedNotchView: View {
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.top)
-            .frame(height: 220)
+            .frame(height: 160)
 
             if model.runState == .failed || model.runState == .cancelled {
                 AgentRuntimeControlBarView(model: model)

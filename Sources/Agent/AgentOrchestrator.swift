@@ -32,7 +32,7 @@ actor AgentOrchestrator {
         let approvalGuard = AgentApprovalGuard(policy: configuration.approvalPolicy)
         var collectedSteps: [AgentStepRecord] = []
         var nextStepIndex = 1
-        let toolDefinitions = await toolRegistry.allDefinitions()
+        let toolDefinitions = Self.injectReasonField(into: await toolRegistry.allDefinitions())
         var messageHistory = makeInitialMessageHistory(
             goal: goal,
             conversationContext: conversationContext
@@ -141,7 +141,8 @@ actor AgentOrchestrator {
                         kind: .toolCall,
                         status: .completed,
                         title: "Call tool: \(call.name)",
-                        detail: call.argumentsSummary
+                        detail: call.argumentsSummary,
+                        reason: call.arguments["_reason"]
                     )
                     nextStepIndex += 1
                     collectedSteps.append(callStep)
@@ -337,6 +338,29 @@ actor AgentOrchestrator {
         return messages
     }
 
+}
+
+extension AgentOrchestrator {
+    private static func injectReasonField(into definitions: [AgentToolDefinition]) -> [AgentToolDefinition] {
+        let reasonField = JSONValue.object([
+            "type": .string("string"),
+            "description": .string("A brief, user-facing label for this action in 8 characters or fewer. Match the user's language (Chinese if user writes in Chinese)."),
+        ])
+        return definitions.map { definition in
+            guard case .object(var schema) = definition.inputSchema,
+                  case .object(var props) = schema["properties"] else {
+                return definition
+            }
+            props["_reason"] = reasonField
+            schema["properties"] = .object(props)
+            return AgentToolDefinition(
+                name: definition.name,
+                summary: definition.summary,
+                sideEffectLevel: definition.sideEffectLevel,
+                inputSchema: .object(schema)
+            )
+        }
+    }
 }
 
 enum AgentOrchestratorError: LocalizedError {
