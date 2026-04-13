@@ -1,60 +1,60 @@
 # Moss for macOS
 
-Moss 是一个常驻在 macOS 状态栏与刘海区域的个人系统代理。  
-你只需要描述目标（例如“整理今天会议”“打开某个设置”“帮我跑一个快捷指令”），Moss 会自动规划并执行，必要时请求你的确认。
+Moss is a personal system agent that lives in the macOS menu bar and notch area.  
+You describe a goal (for example, “organize today’s meetings”, “open a setting”, or “run a shortcut”), and Moss plans and executes it, asking for approval when needed.
 
-## 它能做什么
+## What it can do
 
-- **目标驱动执行**：输入任务目标，Moss 会自动完成规划与执行流程。
-- **应用内操作**：可读取当前应用界面并执行点击、输入、快捷键等操作。
-- **系统级操作**：可执行常见系统命令（如剪贴板、网络、系统状态、打开应用等）。
-- **快捷指令联动**：可发现并运行你已安装的 Apple Shortcuts。
-- **安全确认机制**：可开启“有副作用操作需审批”，关键动作先确认再执行。
-- **语音播报**：可开启回复语音朗读并调节语速。
-- **会话记忆窗口**：支持“收起后短时间内继续上下文”，也可随时清空历史会话。
-- **多模型/多提供商**：支持配置多个 OpenAI 兼容提供商并一键切换当前提供商。
-- **高频入口体验**：状态栏点击即用，支持按住 Fn/Option/Control 唤起。
+- **Goal-driven execution**: Enter a task goal and Moss handles planning and execution.
+- **In-app actions**: Read app UI and perform clicks, typing, and keyboard shortcuts.
+- **System-level actions**: Run common system commands (clipboard, network, system status, app launching, etc.).
+- **Shortcuts integration**: Discover and run Apple Shortcuts installed on your Mac.
+- **Approval flow**: Optionally require approval before side-effect actions.
+- **Voice output**: Read replies aloud with adjustable speaking rate.
+- **Session memory window**: Continue context for a period after collapse, or clear history anytime.
+- **Multi-provider setup**: Configure multiple OpenAI-compatible providers and switch the current one.
+- **Fast access**: Always available from the menu bar, with Fn/Option/Control hold trigger support.
 
-## 适用场景
+## Typical use cases
 
-- 快速处理日常系统操作（打开、查询、执行）
-- 用自然语言驱动重复性流程
-- 结合个人快捷指令，把常用自动化统一到一个入口
+- Quickly handle daily system tasks (open, check, run)
+- Drive repetitive workflows with natural language
+- Use one entry point for your personal automations via Shortcuts
 
-## 运行要求
+## Requirements
 
 - macOS 14+
 - Swift 6.2+
 
-## 快速开始
+## Quick start
 
-1. 设置 API Key（默认提供商读取 `DEEPSEEK_API_KEY`）：
+1. Set your API key (the default provider reads `DEEPSEEK_API_KEY`):
 
 ```bash
 export DEEPSEEK_API_KEY="your-key"
 ```
 
-2. 构建并启动：
+2. Build and run:
 
 ```bash
 swift build
 swift run moss
 ```
 
-3. 首次使用建议：
-   - 在状态栏图标右键打开 `Settings…`
-   - 配置 Provider（名称 / Base URL / API Key 环境变量名 / Model ID）
-   - 如需控制其他应用，请在系统设置中授予 **辅助功能（Accessibility）** 权限
+3. Recommended first-run setup:
+   - Right-click the menu bar icon and open `Settings…`
+   - Configure your provider (name / base URL / API key env var / model ID)
+   - If you want Moss to control other apps, grant **Accessibility** permission in System Settings
 
-## 日常使用
+## Daily usage
 
-- **左键状态栏图标**：展开并聚焦输入框
-- **右键状态栏图标**：打开 `Settings…` / `Quit Moss`
-- 在输入框中直接描述任务，点击 **Run** 执行
-- 任务执行中可 **Cancel**，失败后可重试
+- **Left-click the menu bar icon**: expand and focus input
+- **Right-click the menu bar icon**: open `Settings…` / `Quit Moss`
+- Describe a task in the input field and click **Run**
+- Use **Cancel** during execution; retry after failure
 
-## 数据与隐私
+## Data and privacy
 
-- 本地配置与会话记录保存在：`~/.moss/storage.sqlite3`
-- API Key 通过环境变量读取，不写入代码仓库
-- 可在 `Settings → Sessions` 中刷新、查看并删除历史会话
+- Local configuration and session records are stored at: `~/.moss/storage.sqlite3`
+- API keys are read from environment variables and are not stored in the repository
+- You can refresh, review, and delete session history in `Settings → Sessions`
