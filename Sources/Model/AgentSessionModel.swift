@@ -686,19 +686,6 @@ final class AgentSessionModel {
         }
     }
 
-    func resumeTaskRun() {
-        guard let currentTurn else { return }
-        guard runState == .failed || runState == .cancelled else { return }
-        prompt = currentTurn.goal
-        Task { await startTaskFromPrompt() }
-    }
-
-    func retryTaskRun() {
-        guard let currentTurn else { return }
-        prompt = currentTurn.goal
-        Task { await startTaskFromPrompt() }
-    }
-
     func approvePendingAction() {
         guard pendingApproval != nil else {
             return
