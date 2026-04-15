@@ -13,6 +13,7 @@ import Observation
 /// - 句子分割
 /// - 队列管理
 /// - Markdown 清理
+/// - TTS 符号规范化
 /// - 速率控制
 /// - 进程管理
 /// 
@@ -70,13 +71,16 @@ final class VoiceSynthesisService {
     // MARK: - 私有方法（内部实现）
     
     /// 提取下一个句子
-    private static func extractNextSentence(from text: String) -> (String, String)?
+    nonisolated static func extractNextSentence(from text: String) -> (String, String)?
+    
+    /// 准备文本用于语音合成（清理 Markdown 并规范化符号）
+    nonisolated static func prepareForSpeech(_ text: String) -> String
+    
+    /// 将文本中的特殊标点符号规范化为语音合成友好的替代形式
+    nonisolated static func normalizeSpeechSymbols(in text: String) -> String
     
     /// 清理 Markdown 格式
-    private static func stripMarkdown(_ text: String) -> String
-    
-    /// 准备文本（清理 Markdown）
-    private func prepare(_ text: String) -> String
+    private nonisolated static func stripMarkdown(_ text: String) -> String
     
     /// 排空缓冲区中的句子
     private func drainSentences()
