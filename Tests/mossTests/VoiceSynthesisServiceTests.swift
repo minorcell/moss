@@ -61,4 +61,17 @@ final class VoiceSynthesisServiceTests: XCTestCase {
         let (_, remainder) = VoiceSynthesisService.extractNextSentence(from: "Done.   Next sentence.")!
         XCTAssertEqual(remainder, "Next sentence.")
     }
+
+    // MARK: - prepareForSpeech
+
+    func testPrepareForSpeechNormalizesBookTitleMarks() {
+        let prepared = VoiceSynthesisService.prepareForSpeech("正在为你播放《稻香》周杰伦")
+        XCTAssertEqual(prepared, "正在为你播放「稻香」周杰伦")
+    }
+
+    func testPrepareForSpeechKeepsMixedLanguageSentenceComplete() {
+        let text = "你大概是想问“fuck my life”——意思是“我他妈的人生真烂/倒霉死了”，通常是自嘲啦。"
+        let prepared = VoiceSynthesisService.prepareForSpeech(text)
+        XCTAssertEqual(prepared, text)
+    }
 }

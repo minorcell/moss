@@ -32,7 +32,7 @@ final class VoiceSynthesisService {
         guard text.trimmedNonEmpty != nil else { return }
         stop()
         currentRate = rate
-        let prepared = Self.prepare(text)
+        let prepared = Self.prepareForSpeech(text)
         startProcess(text: prepared, drainQueueWhenDone: false)
     }
 
@@ -84,7 +84,7 @@ final class VoiceSynthesisService {
     }
 
     private func enqueue(_ text: String) {
-        let prepared = Self.prepare(text)
+        let prepared = Self.prepareForSpeech(text)
         guard !prepared.isEmpty else { return }
         speechQueue.append(prepared)
     }
@@ -177,14 +177,24 @@ final class VoiceSynthesisService {
 
     // MARK: - Text preparation
 
-    private static func prepare(_ text: String) -> String {
-        stripMarkdown(text)
+    nonisolated static func prepareForSpeech(_ text: String) -> String {
+        normalizeSpeechSymbols(in: stripMarkdown(text))
             .replacing("\n\n", with: " [[slnc 300]] ")
             .replacing("\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func stripMarkdown(_ text: String) -> String {
+    /// Converts punctuation that frequently causes unstable macOS `say` pronunciation
+    /// into speech-friendly variants before synthesis.
+    nonisolated static func normalizeSpeechSymbols(in text: String) -> String {
+        text
+            .replacing("《", with: "「")
+            .replacing("》", with: "」")
+            .replacing("〈", with: "「")
+            .replacing("〉", with: "」")
+    }
+
+    private nonisolated static func stripMarkdown(_ text: String) -> String {
         var result = text
         // Bold and italic: ***x***, **x**, *x*, ___x___, __x__, _x_
         result = result.replacing(/\*{1,3}([^*]+)\*{1,3}/) { $0.output.1 }

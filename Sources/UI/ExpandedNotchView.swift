@@ -33,12 +33,6 @@ struct ExpandedNotchView: View {
             .defaultScrollAnchor(.top)
             .frame(height: 160)
 
-            if model.runState == .failed || model.runState == .cancelled {
-                AgentRuntimeControlBarView(model: model)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.runState)
-            }
-
             ExpandedComposerView(
                 model: model,
                 onSend: onSend,

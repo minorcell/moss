@@ -250,10 +250,12 @@ enum SQLitePersistence {
         }
 
         // Migrate default approval policy to allow
-        try execute(db: db, sql: """
-            UPDATE settings SET agent_approval_policy = 'allow'
-            WHERE agent_approval_policy = 'requireForAnySideEffect';
-            """)
+        if try tableExists(db: db, name: "settings") {
+            try execute(db: db, sql: """
+                UPDATE settings SET agent_approval_policy = 'allow'
+                WHERE agent_approval_policy = 'requireForAnySideEffect';
+                """)
+        }
 
         // Drop obsolete tables
         for table in ["session_events", "agent_tasks", "agent_steps", "tool_invocations", "approvals"] {
