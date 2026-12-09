@@ -3,6 +3,8 @@
 Moss is a personal system agent that lives in the macOS menu bar and notch area.  
 You describe a goal (for example, “organize today’s meetings”, “open a setting”, or “run a shortcut”), and Moss plans and executes it, asking for approval when needed.
 
+> Project overview: [minorcell.dev/projects/moss](https://minorcell.dev/projects/moss) · Architecture notes: [macOS Computer Use: Accessibility API over Screenshot](https://minorcell.dev/articles/2026/macos-computer-use-accessibility-api-over-screenshot)
+
 ## What it can do
 
 - **Goal-driven execution**: Enter a task goal and Moss handles planning and execution.
